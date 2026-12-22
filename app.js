@@ -20,7 +20,7 @@ const FROM = { lumber: 'Comes from Air lands.', brick: 'Comes from Fire lands.',
 const TERR = { fields: 'grain', mountains: 'ore', pasture: 'wool', forest: 'lumber', hills: 'brick', desert: 'desert' };
 /* the three Arts. The sign says when an Art is strongest: charms at the solstice, hexes at the full moon, herbs at harvest */
 const TR = {
-  trade: { n: 'Charms', ev: 'sun', does: 'Win people over: gifts, favours and easier alchemy.', l3n: 'Crucible', l3: 'Thread, Quills and Crystals turn two for one' },
+  trade: { n: 'Charms', ev: 'sun', does: 'Win people over: gifts, favours and easier alchemy.', l3n: 'Crucible', l3: 'Thread, Quills and Crystals transmute two for one' },
   politics: { n: 'Hexes', ev: 'moon', does: 'Work against your rivals: steal, sabotage, send the Warlock.', l3n: 'Crone’s Circle', l3: 'mothers may rise to crones' },
   science: { n: 'Herbcraft', ev: 'leaf', does: 'Grow what’s yours: richer lands, cheaper towers, free paths.', l3n: 'Wellspring', l3: 'take an element when a roll gives you nothing' }
 };
@@ -127,10 +127,10 @@ function toYou(t, i) {
   return t.replace(re('^' + at + "'s turn$"), '%Your% turn').replace(re('^' + at + "'s "), '%Your% ').replace(re('^' + at + ' (\\w+)'), (m, v) => '%You% ' + (VERB[v] || v.replace(/s$/, '')))
     .replace(re('\\. ' + at + ' (\\w+)'), (m, v) => '. %You% ' + v.replace(/s$/, '')).replace('%You% have raised the coven and wins', '%You% have raised the coven, and win').replace(re('\\bof ' + at, 'g'), 'of %yours%').replace(re(at, 'g'), '%you%');
 }
-/* lines from games saved before a name changed, in today's words */
+/* lines the rules wrote before a name changed, in today's words */
 const OLD = [['event: ship', 'a seal breaks'], ['has built the coven', 'has raised the coven'], ['takes Longest', 'takes the Longest'], ['Setup done.', 'Every coven has a home.'], ['The coven gathers.', 'The covens gather.'], ["against the coven's", "against the covens'"],
   ['Saviour of the Coven', 'Keeper of the Seals'], ['Tied saviours each choose a tarot card', 'The strongest are level, so each chooses a tarot'], ['driven off the board', 'driven off the island'], ['asks what the coven wants for', 'asks what the covens want for'],
-  [/ trades (\d) (\{\w+\}) for 1 /, ' turns $1 $2 into 1 '], [/ discards (\d+)$/, (m, n) => ' gives up ' + n + (n === '1' ? ' card' : ' cards')], [/^The (\w+) deck is empty$/, 'No $1 tarot are left']];
+  [/ (?:trades|turns) (\d) (\{\w+\}) (?:for|into) 1 /, ' transmutes $1 $2 into 1 '], [/ discards (\d+)$/, (m, n) => ' gives up ' + n + (n === '1' ? ' card' : ' cards')], [/^The (\w+) deck is empty$/, 'No $1 tarot are left']];
 function fmt(t, short) {
   const pn = short ? pshort : pname, m = mySeats(), i0 = short && m.length === 1 ? m[0] : -1, you = x => `<b class="cn" style="--t:${PC[i0].t}">${x}</b>`;
   let r = OLD.reduce((x, [a, b]) => x.replace(a, b), String(t)); if (i0 >= 0) r = toYou(r, i0);
@@ -875,7 +875,7 @@ function inviteText() { return 'Raise a coven against mine in Hexed! Open ' + SH
 const HOWTO = [
   { t: 'Gather the elements', p: 'When a land’s number is rolled, each cottage beside it takes one of its element. A tower takes two, or one and a talisman: Thread, Crystals or Quills.', ill: () => RORD.map(k => icon(k, 46, 1)).join('') },
   { t: 'Raise your coven', p: 'Spend elements on crooked paths, cottages (1\u00a0point) and Witch’s Towers (2\u00a0points). Build shows what each one costs, and what you can afford right now.', ill: () => `<svg viewBox="-66 -34 132 50" width="236" height="90" aria-hidden="true"><path d="M-60,9 Q-40,2 -22,8 T16,7 T60,8" fill="none" stroke="${INK}" stroke-width="7" stroke-linecap="round"/><path d="M-60,9 Q-40,2 -22,8 T16,7 T60,8" fill="none" stroke="${COVENS[0].c}" stroke-width="3.6" stroke-linecap="round"/><g transform="translate(-30 2) scale(1.5)">${A.cottage(COVENS[0].c)}</g><g transform="translate(24 3) scale(1.4)">${A.tower(COVENS[0].c, 1)}</g></svg>` },
-  { t: 'Trade, or use alchemy', p: 'Short of something? Make the other covens an offer, or turn four of one thing into one of anything by alchemy. Build beside a thin place on the shore, and it takes fewer.', ill: () => `<span class="turnto">${A.seq(4).map(() => icon('wool', 34, 1)).join('')}${A.ui('back', 22)}${icon('brick', 46, 1)}</span>` },
+  { t: 'Trade, or use alchemy', p: 'Short of something? Make the other covens an offer, or transmute four of one thing into one of anything by alchemy. Build beside a thin place on the shore, and it takes fewer.', ill: () => `<span class="turnto">${A.seq(4).map(() => icon('wool', 34, 1)).join('')}${A.ui('back', 22)}${icon('brick', 46, 1)}</span>` },
   { t: 'Master the Arts', p: 'Pay Thread to raise your Charms, Crystals for Hexes, Quills for Herbcraft. When the omen die shows an Art’s sign, a low gold die draws you its tarot. The first to level four takes its Coven Seat (2\u00a0points).', ill: () => E.TRACKS.map(t => `<span class="round">${signSvg(t, 40)}</span>`).join('') },
   { t: 'Hold the seven seals', p: 'Every flame on the omen die breaks a seal on the circle. When the seventh breaks, the Witch Finders arrive. Your awake witches must match the towers on the table, or the weakest coven loses one.', ill: () => `<svg viewBox="-60 -26 120 52" width="220" height="95" aria-hidden="true">${[-38, 0, 38].map((x, i) => `<g transform="translate(${x} 4)" style="color:${i ? GOLD : '#f0a35e'}"><circle r="17" fill="${INK}" stroke="currentColor" stroke-width="2"/>${A.hexfoil(12, 1.6)}</g>`).join('')}<g transform="translate(-38 0)">${A.flame(1.7)}</g></svg>` },
   { t: 'First to thirteen', p: 'Points come from cottages, towers, Coven Seats, the Longest Crooked Path (2\u00a0points), the Peddler, keeping the seals, and two of the tarot. The first coven to thirteen wins.', ill: () => '<span class="n h13">13</span>' }
@@ -970,8 +970,8 @@ function sheetBody(sh) {
     case 'bank': {
       if (!p) return '';
       const g = sh.give, w = sh.get, r = g ? E.rate(S, a, g) : 0, ok = g && w && g !== w && p.hand[g] >= r;
-      return sheetWrap('Trade', tabs('bank') + `<h4>Turn</h4>${oneOf(ORD, 'tgive', g, k => ({ sub: E.rate(S, a, k) + ':1', off: (p.hand[k] || 0) < E.rate(S, a, k) }))}<p class="hold">You hold ${ORD.filter(k => p.hand[k]).map(k => `<span class="gi"><span class="n">${p.hand[k]}</span>${icon(k, 18)}</span>`).join('') || 'nothing yet'}</p><h4>Into</h4>${oneOf(ORD, 'tget', w, k => ({ off: k === g }))}
-        <button class="plate" data-a="dobank" ${ok ? '' : 'disabled'}>${g && w ? `Turn ${someW(g, r)} into one ${ONE[w]}` : g ? 'Choose what it becomes' : 'Choose what to turn'}</button>`);
+      return sheetWrap('Trade', tabs('bank') + `<h4>You’ll give</h4>${oneOf(ORD, 'tgive', g, k => ({ sub: E.rate(S, a, k) + ':1', off: (p.hand[k] || 0) < E.rate(S, a, k) }))}<p class="hold">You hold ${ORD.filter(k => p.hand[k]).map(k => `<span class="gi"><span class="n">${p.hand[k]}</span>${icon(k, 18)}</span>`).join('') || 'nothing yet'}</p><h4>It becomes</h4>${oneOf(ORD, 'tget', w, k => ({ off: k === g }))}
+        <button class="plate big" data-a="dobank" ${ok ? '' : 'disabled'}>Transmute<small>${g && w ? `${cap(someW(g, r))} into one ${ONE[w]}` : g ? 'Choose what it becomes' : 'Choose what you’ll give'}</small></button>`);
     }
     case 'counter': {
       const o = S.offer; if (!o) return '';
@@ -980,7 +980,7 @@ function sheetBody(sh) {
     }
     case 'good': {
       const k = sh.k, vs = viewSeat(), q = vs === null ? 0 : S.players[vs].hand[k] || 0, can = a !== null && a === vs && S.phase === 'play' && a === S.turn.p && S.turn.rolled && !E.activePending(S).length, r = vs !== null && S.turn ? E.rate(S, vs, k) : 4;
-      return sheetWrap(NAME[k], `<div class="good">${icon(k, 84)}<div><p>${FROM[k]} ${PAYS[k]}</p>${ckOn() ? `<p class="dim">Also called ${CK[k]}.</p>` : ''}<p class="dim">You hold ${word(q)}. By alchemy, ${word(r)} make one of anything else.</p></div></div>${can && q >= r ? `<button class="plate" data-a="bankof" data-id="${k}">Turn ${word(r)} into something else</button>` : ''}`);
+      return sheetWrap(NAME[k], `<div class="good">${icon(k, 84)}<div><p>${FROM[k]} ${PAYS[k]}</p>${ckOn() ? `<p class="dim">Also called ${CK[k]}.</p>` : ''}<p class="dim">You hold ${word(q)}. By alchemy, ${word(r)} make one of anything else.</p></div></div>${can && q >= r ? `<button class="plate" data-a="bankof" data-id="${k}">Transmute ${word(r)} of them</button>` : ''}`);
     }
     case 'thin': {
       const h = S.board.harbours[sh.n], ed = G.edges[h.e], b = S.buildings[ed.a] || S.buildings[ed.b];
@@ -1082,7 +1082,7 @@ function rulesSheet(sh) {
   return sheetWrap('Costs and rules', `<div class="costs">${cost('Crooked path', E.COST.road)}${cost('Cottage', E.COST.settlement, '1 point')}${cost('Witch’s Tower', E.COST.city, 'On a cottage, 2 points')}${cost('Ward', E.COST.wall, 'Round a tower, keeps 2 more cards safe')}${cost('Maiden', E.COST.knight, 'A new witch')}${cost('Raise a witch', E.COST.promote, 'To a mother, then a crone')}${cost('Wake a witch', E.COST.activate)}</div>
     <div class="key">${ORD.map(k => `<span>${icon(k, 28)}<b>${NAME[k]}</b>${ckOn() ? `<i class="ck">${CK[k]}</i>` : ''}</span>`).join('')}</div>
     <div class="rules">${say('What the land gives', 'A cottage takes one element from each land beside it when its number is rolled. A tower takes two from Fire and Ether. From the others it takes one, and a talisman with it: Thread from Water, Crystals from Earth, Quills from Air.')}
-    ${say('Trade and alchemy', 'On your turn, offer the other covens anything you like. Or use alchemy, and turn four of one thing into one of anything else. The half-lands along the shore are thin places. Build beside a pale one and alchemy takes only three of a kind. Build beside a coloured one and it takes only two of that element.')}
+    ${say('Trade and alchemy', 'On your turn, offer the other covens anything you like. Or use alchemy, and transmute four of one thing into one of anything else. The half-lands along the shore are thin places. Build beside a pale one and alchemy takes only three of a kind. Build beside a coloured one and it takes only two of that element.')}
     ${say('The three Arts', 'Once you have a tower, Thread raises your Charms, Crystals your Hexes and Quills your Herbcraft. The first level costs one, the second two, and so on to five. When the omen die shows an Art’s sign, and the gold die is no more than one above your level, you draw its tarot. You can hold four. The first to reach level four takes the Art’s Coven Seat, and only someone who reaches level five first can take it from them.')}
     ${say('Your witches', 'Maidens have a strength of one, mothers two and crones three. Only a coven with its Hexes at level three can raise a crone. A witch who was awake before your turn may move along your paths, drive off a weaker rival, or chase the Warlock from beside him. Then she sleeps.')}
     ${say('The Witch Finders', 'Each flame on the omen die breaks a seal. When the seventh breaks they arrive, as strong as all the towers on the table. If the witches who are awake can match them, the coven that gave the most becomes Keeper of the Seals and gains a point. If not, the coven that gave the least loses a tower. Afterwards every witch sleeps.')}

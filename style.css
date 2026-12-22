@@ -260,7 +260,7 @@ svg{display:block}
 /* ---------- a wide screen: the table on the left, your side on the right ---------- */
 #side{display:none}
 /* the smallest phones */
-@media (max-width:374px){.cs .seal{width:22px;height:22px}.cr{gap:3px}.cov{column-gap:4px}.cnm{font-size:12px}}
+@media (max-width:374px){.links{font-size:17px}.links>*{padding:13px 10px}.cs .seal{width:22px;height:22px}.cr{gap:3px}.cov{column-gap:4px}.cnm{font-size:12px}}
 @media (max-width:350px){#tarot .tn.two{font-size:10.3px}.ct1.tar,.who:not(.show) .seal{display:none}.who button{padding:5px 9px}.key{grid-template-columns:repeat(3,auto)}}
 @media (max-height:610px) and (max-aspect-ratio:5/4){.lifted[data-room=most] .bx{display:none}}
 @media (min-aspect-ratio:5/4) and (min-width:640px){
