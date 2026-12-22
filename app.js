@@ -1663,7 +1663,7 @@ function appWhisper() {
   if (!APP) return '';
   if (Phone.fresh) return '<button class="whisper" data-a="refresh">There’s a newer Hexed. Tap to load it</button>';
   if (Phone.kept) return '<p class="whisper">Saved on your phone. It’ll open with no signal</p>';
-  if (atHome) return net.desk ? '<button class="whisper" data-a="joinsheet">Join a friend’s table</button>' : '<button class="whisper" data-a="tell">Send Hexed to a friend</button>';
+  if (atHome) return (net.desk ? '<button class="whisper" data-a="joinsheet">Join a friend’s table</button>' : '') + '<button class="whisper" data-a="tell">Send Hexed to a friend</button>';
   return APPLE || ANDROID || Phone.ask ? '<button class="whisper" data-a="getapp">Put Hexed on your Home Screen</button>' : '';
 }
 /* the app has no address bar, so this is how the link gets out */

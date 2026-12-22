@@ -157,7 +157,7 @@ svg{display:block}
 #app[data-mode=title] #front,#app[data-mode=gather] #front{opacity:1;visibility:visible;transform:none;transition:opacity .8s ease .25s,transform .8s var(--ease) .25s,visibility 0s}
 #app[data-mode=title] #front{padding-top:clamp(14px,calc((var(--H) - 500px)*.17),60px)}
 #front .links{margin-top:clamp(4px,calc(var(--H)*.018),16px)}
-.whisper{font:italic 400 17px/1.2 var(--fell);color:var(--leaf);padding:12px}
+.whisper{font:italic 400 17px/1.2 var(--fell);color:var(--leaf);padding:12px}.whisper+.whisper{margin-top:-9px}
 #front>.plate:not(.big){width:240px;margin-top:8px}
 #seats{grid-area:stage;align-self:center;z-index:2;width:min(330px,88vw);display:grid;grid-template-columns:1fr 1fr;gap:clamp(4px,calc(var(--H)*.02),18px) 10px;pointer-events:none}#seats:empty{display:none}
 .seat{display:flex;flex-direction:column;align-items:center;gap:2px;pointer-events:auto;text-shadow:0 0 6px var(--ink),0 0 3px var(--ink);min-height:118px}.seat b{font:400 20px/1.1 var(--fell);margin-top:4px}.seat small{font-size:14px;color:var(--dim)}.seat .quiet{padding:7px 8px;font-size:15.5px;color:var(--leaf)}
