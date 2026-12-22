@@ -236,7 +236,8 @@ function onState() {
   if (burnt.length) inferno(burnt);
 }
 /* what changed since the last state: whose turn ended, what a roll gave, what was built, which tarot came to you */
-function lastRollIdx() { const L = S.log; for (let i = L.length - 1; i >= 0; i--) if (/^@\d rolls /.test(L[i])) return i; return -1; }
+const logged = () => S.logged || S.log.length;                           // lines so far; the Chronicle itself keeps only the last 80
+function lastRollIdx() { const L = S.log; for (let i = L.length - 1; i >= 0; i--) if (/^@\d rolls /.test(L[i])) return logged() - L.length + i; return -1; }
 function rollKey() { const r = S.lastRoll; return r ? [r.p, r.red, r.yellow, r.event, lastRollIdx()].join('-') : null; }
 function trackTable(same) {
   if (!same) { ui.seen = {}; ui.events = []; ui.rollGains = null; ui.rollKey = undefined; ui.prevHands = null; ui.prevB = null; ui.turnP = undefined; ui.mine = null; ui.attacks = undefined; ui.breach = false; ui.reveals = []; ui.flare = null; ui.overShut = false; }
@@ -273,7 +274,7 @@ function trackTable(same) {
     ui.mine = now;
   }
   if (ui.prevB) {
-    const add = t => ui.events.push({ at: S.log.length, t });
+    const add = t => ui.events.push({ at: logged(), t });
     const pb = ui.prevB, nowR = {};
     for (const v in S.buildings) {
       const b = S.buildings[v], o = pb.b[v];
@@ -288,7 +289,7 @@ function trackTable(same) {
   }
   ui.prevHands = S.players.map(p => Object.assign({}, p.hand));
   ui.prevB = { b: JSON.parse(JSON.stringify(S.buildings)), r: Object.assign({}, S.roads), k: Object.assign({}, S.knights) };
-  ui.logLen = S.log.length;
+  ui.logLen = logged();
 }
 async function resolveNames() {
   if (!user || !S) return;
@@ -647,9 +648,9 @@ function sinceHtml(a, ap) {
   if (S.phase !== 'play' || a === null || a !== S.turn.p || S.turn.rolled || ap.length) return '';
   const from = ui.seen[a], key = a + ':' + (from === undefined ? 'x' : from);
   if (ui.sinceShut === key) return '';
-  const L = S.log, start = from === undefined ? Math.max(0, L.length - 6) : from;
+  const L = S.log, gone = logged() - L.length, start = from === undefined ? Math.max(0, L.length - 6) : Math.max(0, from - gone);
   const items = [];
-  for (let i = start; i < L.length; i++) if (!/'s turn$|^Setup done|^Every coven has a home|^The covens? gathers?/.test(L[i])) items.push({ pos: i, t: L[i] });
+  for (let i = start; i < L.length; i++) if (!/'s turn$|^Setup done|^Every coven has a home|^The covens? gathers?/.test(L[i])) items.push({ pos: gone + i, t: L[i] });
   if (from !== undefined) ui.events.forEach(e => { if (e.at > from) items.push({ pos: e.at - .5, t: e.t }); });
   items.sort((x, y) => x.pos - y.pos);
   const show = items.slice(-4);

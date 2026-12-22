@@ -1,20 +1,20 @@
 /* Hexed, kept on your phone. This holds a copy of every file the game needs, so it opens with no signal.
    Each file goes by the fingerprint of what is in it: a new version fetches only what changed, and nothing is swapped mid-game. */
 const FILES = {
-  "index.html": "3b6326da81",
+  "index.html": "10a1f10a98",
   "style.css": "9e036d6e2a",
   "fonts.css": "07e68cd319",
-  "engine.js": "9dcd672b44",
+  "engine.js": "6a3f2f44b9",
   "bot.js": "c3938b31e3",
   "art.js": "576c16dabe",
-  "app.js": "6c92bc36af",
+  "app.js": "fb76596b26",
   "manifest.webmanifest": "8e41e79b41",
   "icons/icon-32.png": "dc3498ba5a",
   "icons/icon-180.png": "00b80966b4",
   "icons/icon-192.png": "c74dc49ff8",
   "icons/icon-512.png": "30741aef47"
 };
-const SHELF = 'hexed-6a2097af20', at = f => new URL(f + '?v=' + FILES[f], self.registration.scope).href;
+const SHELF = 'hexed-f689744078', at = f => new URL(f + '?v=' + FILES[f], self.registration.scope).href;
 const mark = async r => [...new Uint8Array(await crypto.subtle.digest('SHA-256', await r.clone().arrayBuffer()))].slice(0, 5).map(b => b.toString(16).padStart(2, '0')).join('');
 const right = async (f, r) => r.ok && await mark(r) === FILES[f];
 

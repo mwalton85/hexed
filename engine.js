@@ -78,7 +78,7 @@ function hasC(h, c) { for (const k in c) if ((h[k] || 0) < c[k]) return false; r
 function payC(h, c) { if (!hasC(h, c)) err('Not enough cards'); for (const k in c) h[k] -= c[k]; }
 function addC(h, k, n) { h[k] = (h[k] || 0) + n; }
 function P(s, p) { return s.players[p]; }
-function log(s, t) { s.log.push(t); if (s.log.length > 80) s.log.splice(0, s.log.length - 80); }
+function log(s, t) { s.logged = (s.logged || s.log.length) + 1; s.log.push(t); if (s.log.length > 80) s.log.splice(0, s.log.length - 80); }
 function d6(rand) { return 1 + Math.floor(rand() * 6); }
 function randCard(h, rand) {
   const n = cnt(h); if (!n) return null;
