@@ -1307,7 +1307,7 @@ function netGatherHtml() {
 function netInviteSheet() {
   const [a, b, c] = inviteLines(), can = !!navigator.share;
   return sheetWrap('Invite friends', `<div class="tcode"><small>Your table’s name</small><b>${esc(net.code)}</b></div>
-    <blockquote class="msg"><p>${esc(a)} <u>${esc(b.replace(/^https?:\/\//, ''))}</u></p><p>${esc(c)}</p></blockquote>
+    <blockquote class="msg"><p>${esc(a)} <u>${esc(b.replace(/^https?:\/\//, ''))}</u></p><p>${esc(c).replace(esc(net.code), esc(net.code).replace(' ', '&nbsp;'))}</p></blockquote>
     <button class="plate" data-a="${can ? 'sendinv' : 'copyinv2'}">${can ? 'Send the invite' : 'Copy the invite'}</button>${can ? '<nav class="links"><button data-a="copyinv2">Copy it instead</button></nav>' : ''}`);
 }
 /* on an iPhone a link opens the browser, never the app, so the table's name has to carry you across */
@@ -1330,9 +1330,10 @@ function askNote() {
   if (k.uid === me) return `<div class="slip" data-k="wantback${esc(k.id)}" data-out><p class="head">Is that you on another phone?</p><p>Someone there says this seat is theirs.</p><div class="btns"><button class="plate small" data-a="letback" data-id="${esc(k.id)}">Yes, it’s me</button><button class="frame small" data-a="notback" data-id="${esc(k.id)}">No, it isn’t</button></div></div>`;
   return `<div class="slip" data-k="wantback${esc(k.id)}" data-out><p class="head">Someone on a new phone says they’re ${pshort(i)}, and wants the seat back.</p><p>Check with them first if you’re not sure.</p><div class="btns"><button class="plate small" data-a="letback" data-id="${esc(k.id)}">Yes, it’s ${esc(PC[i].n)}</button><button class="frame small" data-a="notback" data-id="${esc(k.id)}">No, it isn’t</button></div></div>`;
 }
-/* asked once, the first time you're left waiting */
+/* asked once, the first time you're left waiting for a person. A computer won't be a moment */
 function nudgeNote() {
-  if (!net.on || !S || !mySeats().length || S.phase === 'over' || acting() !== null || ui.nudgeShut || nudgePref() !== null) return '';
+  if (!net.on || !S || !mySeats().length || (S.phase !== 'play' && S.phase !== 'setup') || acting() !== null || lost() || ui.nudgeShut || nudgePref() !== null) return '';
+  const ap = S.phase === 'play' ? E.activePending(S).filter(e => !e.sys).map(e => e.p) : []; if ((ap.length ? ap : [S.phase === 'setup' ? S.setup.order[S.setup.i] : S.turn.p]).every(i => S.players[i].bot)) return '';
   const can = nudgeCan(); if (!can) return '';
   if (can === 'home') return `<div class="slip" data-k="nudge" data-out><p class="head">Want a nudge when it’s your turn?</p><p>On an iPhone that needs Hexed on your Home Screen.</p><div class="btns"><button class="plate small" data-a="nudge" data-id="how">Show me how</button><button class="frame small" data-a="nudge" data-id="no">Not now</button></div></div>`;
   return `<div class="slip" data-k="nudge" data-out><p class="head">Want a nudge when it’s your turn?</p><p>It reaches you with Hexed closed. Your phone will check that’s all right.</p><div class="btns"><button class="plate small" data-a="nudge" data-id="yes">Yes please</button><button class="frame small" data-a="nudge" data-id="no">Not now</button></div></div>`;
