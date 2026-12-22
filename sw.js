@@ -9,12 +9,12 @@ const FILES = {
   "art.js": "576c16dabe",
   "app.js": "6c92bc36af",
   "manifest.webmanifest": "8e41e79b41",
-  "icons/icon-32.png": "4b905b8990",
-  "icons/icon-180.png": "514c6f3689",
-  "icons/icon-192.png": "9d89bc9523",
-  "icons/icon-512.png": "9002259a71"
+  "icons/icon-32.png": "dc3498ba5a",
+  "icons/icon-180.png": "00b80966b4",
+  "icons/icon-192.png": "c74dc49ff8",
+  "icons/icon-512.png": "30741aef47"
 };
-const SHELF = 'hexed-f869e4d1ce', at = f => new URL(f + '?v=' + FILES[f], self.registration.scope).href;
+const SHELF = 'hexed-6a2097af20', at = f => new URL(f + '?v=' + FILES[f], self.registration.scope).href;
 const mark = async r => [...new Uint8Array(await crypto.subtle.digest('SHA-256', await r.clone().arrayBuffer()))].slice(0, 5).map(b => b.toString(16).padStart(2, '0')).join('');
 const right = async (f, r) => r.ok && await mark(r) === FILES[f];
 
