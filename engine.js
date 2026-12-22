@@ -73,12 +73,14 @@ function err(m) { throw new Error(m); }
 function clone(x) { return JSON.parse(JSON.stringify(x)); }
 function shuffle(a, rand) { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rand() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
 function emptyHand() { const h = {}; ALL.forEach(k => { h[k] = 0; }); return h; }
-function cnt(h) { let n = 0; for (const k of ALL) n += h[k] || 0; return n; }
+function cnt(h) { let n = h['?'] || 0; for (const k of ALL) n += h[k] || 0; return n; }      // '?' is how many cards someone holds, when you can't see which
 function hasC(h, c) { for (const k in c) if ((h[k] || 0) < c[k]) return false; return true; }
 function payC(h, c) { if (!hasC(h, c)) err('Not enough cards'); for (const k in c) h[k] -= c[k]; }
 function addC(h, k, n) { h[k] = (h[k] || 0) + n; }
 function P(s, p) { return s.players[p]; }
 function log(s, t) { s.logged = (s.logged || s.log.length) + 1; s.log.push(t); if (s.log.length > 80) s.log.splice(0, s.log.length - 80); }
+/* quieter than the Chronicle: what each coven built, for whoever was away */
+function deed(s, t) { (s.deeds = s.deeds || []).push({ at: s.logged || s.log.length, t }); if (s.deeds.length > 60) s.deeds.splice(0, s.deeds.length - 60); }
 function d6(rand) { return 1 + Math.floor(rand() * 6); }
 function randCard(h, rand) {
   const n = cnt(h); if (!n) return null;
@@ -263,7 +265,7 @@ function drawProg(s, p, track, quiet) {
   if (P(s, p).prog.length > MAX_PROG) pend(s, group(s), { kind: 'progDiscard', p });
 }
 function doRoll(s, red, yellow, rand) {
-  const t = s.turn; t.rolled = true;
+  const t = s.turn; t.rolled = true; s.gains = null;
   const ev = d6(rand), event = ev <= 3 ? 'ship' : ['trade', 'politics', 'science'][ev - 4];
   if (!s.cycle) s.cycle = { trade: 0, politics: 0, science: 0 };
   const head = '@' + t.p + ' rolls ' + (red + yellow) + ' (red ' + red + ') · ';
@@ -321,19 +323,21 @@ function produce(s, sum, rand) {
     else log(s, 'The Warlock waits until the Witch Finders first arrive');
     return;
   }
-  const got = s.players.map(() => false);
+  const got = s.players.map(() => false), gains = s.players.map(() => ({}));
   G.hexes.forEach((gh, hi) => {
     const h = s.board.hexes[hi];
     if (h.n !== sum || hi === s.board.robber) return;
     gh.v.forEach(v => {
       const b = s.buildings[v]; if (!b) return;
       const hand = P(s, b.o).hand, r = T_RES[h.t];
-      if (b.t === 's') addC(hand, r, 1);
-      else if (T_COM[h.t]) { addC(hand, r, 1); addC(hand, T_COM[h.t], 1); }
-      else addC(hand, r, 2);
+      const give = (k, n) => { addC(hand, k, n); addC(gains[b.o], k, n); };
+      if (b.t === 's') give(r, 1);
+      else if (T_COM[h.t]) { give(r, 1); give(T_COM[h.t], 1); }
+      else give(r, 2);
       got[b.o] = true;
     });
   });
+  s.gains = gains;                                                        // everyone sees what the land gave
   const g = group(s);
   s.players.forEach((pl, p) => { if (!got[p] && pl.impr.science >= 3) pend(s, g, { kind: 'aqueduct', p }); });
 }
@@ -355,6 +359,7 @@ function act(state, seat, a, rand) {
   if (s.phase === 'lobby') err('Not started');
   if (s.phase === 'setup') return setupAct(s, seat, a, rand);
   if (a.type === 'resolve') { resolve(s, seat, a, rand); advance(s, rand); after(s); return s; }
+  if (a.offer !== undefined && (!s.offer || s.offer.id !== a.offer)) err('That offer has gone');
   if (a.type === 'acceptOffer') { acceptOffer(s, seat); return s; }
   if (a.type === 'declineOffer') { declineOffer(s, seat); return s; }
   if (a.type === 'counterOffer') { counterOffer(s, seat, a.want); return s; }
@@ -400,7 +405,7 @@ function setupAct(s, seat, a, rand) {
   if (su.step === 'build') {
     if (a.type !== 'build' || a.what !== (second ? 'city' : 'settlement')) err('Place your ' + (second ? 'tower' : 'cottage'));
     if (!canSettle(s, p, a.v, true)) err('You cannot build there');
-    s.buildings[a.v] = { o: p, t: second ? 'c' : 's', w: false, m: null };
+    s.buildings[a.v] = { o: p, t: second ? 'c' : 's', w: false, m: null }; deed(s, '@' + p + (second ? ' builds a Witch’s Tower' : ' builds a cottage'));
     if (second) G.verts[a.v].hexes.forEach(h => { const r = T_RES[s.board.hexes[h].t]; if (r) addC(P(s, p).hand, r, 1); });
     su.last = a.v; su.step = 'road';
   } else {
@@ -420,6 +425,7 @@ function endTurn(s) {
   const t = s.turn;
   if (!t.rolled) err('Roll first');
   s.offer = null;
+  (s.ended = s.ended || {})[t.p] = s.logged || s.log.length; P(s, t.p).was = clone(P(s, t.p).hand);       // so they can be told what they missed
   const n = (t.p + 1) % s.players.length;
   s.turn = newTurn(n, t.n + 1);
   log(s, '@' + n + '\'s turn');
@@ -453,25 +459,25 @@ function main(s, p, a, rand) {
         if (!canRoad(s, p, a.e)) err('You cannot build a path there');
         if (countRoads(s, p) >= LIMIT.road) err('No paths left');
         if (t.freeRoads > 0) t.freeRoads--; else payC(pl.hand, COST.road);
-        s.roads[a.e] = p;
+        s.roads[a.e] = p; deed(s, '@' + p + ' lays a crooked path');
       } else if (a.what === 'settlement') {
         if (!canSettle(s, p, a.v, false)) err('You cannot build a cottage there');
         if (countB(s, p, 's') >= LIMIT.settlement) err('No cottages left');
-        payC(pl.hand, COST.settlement); s.buildings[a.v] = { o: p, t: 's', w: false, m: null };
+        payC(pl.hand, COST.settlement); s.buildings[a.v] = { o: p, t: 's', w: false, m: null }; deed(s, '@' + p + ' builds a cottage');
       } else if (a.what === 'city') {
         const b = s.buildings[a.v];
         if (!b || b.o !== p || b.t !== 's') err('Build a tower on one of your cottages');
         if (countB(s, p, 'c') >= LIMIT.city) err('No towers left');
-        payC(pl.hand, COST.city); b.t = 'c';
+        payC(pl.hand, COST.city); b.t = 'c'; deed(s, '@' + p + ' raises a Witch’s Tower');
       } else if (a.what === 'wall') {
         const b = s.buildings[a.v];
         if (!b || b.o !== p || b.t !== 'c' || b.w) err('Wards go under your towers');
         if (countWalls(s, p) >= LIMIT.wall) err('No wards left');
-        payC(pl.hand, COST.wall); b.w = true;
+        payC(pl.hand, COST.wall); b.w = true; deed(s, '@' + p + ' wards a tower');
       } else if (a.what === 'knight') {
         if (knightPlaceOptions(s, p).indexOf(a.v) < 0) err('A witch must stand on an empty point by your path');
         if (countKnights(s, p, 1) >= LIMIT.knight) err('No maidens left');
-        payC(pl.hand, COST.knight); placeKnight(s, p, a.v, 1, false);
+        payC(pl.hand, COST.knight); placeKnight(s, p, a.v, 1, false); deed(s, '@' + p + ' gains a maiden');
       } else err('Unknown build');
       break;
     }
@@ -544,7 +550,7 @@ function main(s, p, a, rand) {
       if (!hasC(pl.hand, g)) err('You do not have those cards');
       const to = a.to === undefined || a.to === null ? -1 : a.to;
       if (to !== -1 && (to === p || !s.players[to])) err('Choose another coven');
-      s.offer = { from: p, give: g, get: w, to, open: !cnt(g), resp: {} };
+      s.offer = { id: ++s.pseq, from: p, give: g, get: w, to, open: !cnt(g), resp: {} };
       log(s, '@' + p + (cnt(g) ? ' offers a trade' : ' asks what the covens want for ' + descC(w)) + (to >= 0 ? ' to @' + to : ''));
       break;
     }
@@ -552,6 +558,7 @@ function main(s, p, a, rand) {
     case 'acceptCounter': {
       const o = s.offer; if (!o) err('No offer open');
       const r = o.resp[a.q]; if (!r || r.st !== 'counter') err('They have not made an offer');
+      if (a.want) { const w = cleanC(a.want); if (ALL.some(k => (w[k] || 0) !== (r.want[k] || 0))) err('They’ve changed their price'); }
       const A = P(s, p).hand, Bh = P(s, a.q).hand;
       if (!hasC(A, r.want)) err('You do not have what they want');
       if (!hasC(Bh, o.get)) err('They no longer have those cards');
@@ -563,7 +570,11 @@ function main(s, p, a, rand) {
     default: err('Unknown action');
   }
 }
-function cleanC(c) { const o = {}; for (const k in (c || {})) if (ALL.indexOf(k) >= 0 && c[k] > 0) o[k] = c[k] | 0; return o; }
+function cleanC(c) {                                                     // only cards that exist, in whole numbers above nought
+  const o = {}; c = c && typeof c === 'object' ? c : {};
+  for (const k of ALL) { const n = Object.prototype.hasOwnProperty.call(c, k) ? c[k] : 0; if (!n) continue; if (!Number.isInteger(n) || n < 0 || n > 999) err('Choose whole cards'); o[k] = n; }
+  return o;
+}
 function descC(c) { return Object.keys(c).map(k => c[k] + ' {' + k + '}').join(', '); }
 function offerFor(s, q) {
   const o = s.offer; if (!o) err('No offer open');
@@ -637,7 +648,7 @@ function play(s, p, a, rand) {
       const b = s.buildings[a.v];
       if (!b || b.o !== p || b.t !== 's') err('Choose one of your cottages');
       if (countB(s, p, 'c') >= LIMIT.city) err('No towers left');
-      payC(pl.hand, COST.medicine); done(); b.t = 'c'; return;
+      payC(pl.hand, COST.medicine); done(); b.t = 'c'; deed(s, '@' + p + ' raises a Witch’s Tower'); return;
     }
     case 'roadBuilding': done(); t.freeRoads += 2; return;
     case 'smith': done(); t.smith += 2; return;
@@ -656,9 +667,10 @@ function play(s, p, a, rand) {
     }
     case 'masterMerchant': {
       const q = a.target; if (opp.indexOf(q) < 0 || vp(s, q) <= myVp) err('Choose a coven with more points');
-      const h = P(s, q).hand, take = a.take || {}, need = Math.min(2, cnt(h));
+      const h = P(s, q).hand, take = cleanC(a.take), need = Math.min(2, cnt(h));
+      if (a.look) { if (!need) err('Their hand is empty'); done(); pend(s, group(s), { kind: 'take', p, from: q, n: need }); return; }
       if (cnt(take) !== need || !hasC(h, take)) err('Take ' + need + ' cards they hold');
-      done(); payC(h, take); for (const k in take) addC(pl.hand, k, take[k]); return;
+      done(); payC(h, take); for (const k in take) addC(pl.hand, k, take[k]); log(s, '@' + p + ' takes ' + need + (need === 1 ? ' card' : ' cards') + ' from @' + q); return;
     }
     case 'commercialHarbor': {
       const offers = a.offers || {}, need = {};
@@ -711,8 +723,9 @@ function play(s, p, a, rand) {
     }
     case 'spy': {
       const q = a.target, cards = q >= 0 && q < s.players.length ? P(s, q).prog : [];
+      if (a.look && opp.indexOf(q) >= 0 && cards.length) { done(); pend(s, group(s), { kind: 'takeCard', p, from: q }); return; }
       if (opp.indexOf(q) < 0 || cards.indexOf(a.take) < 0) err('Choose a card they hold');
-      done(); cards.splice(cards.indexOf(a.take), 1); pl.prog.push(a.take);
+      done(); cards.splice(cards.indexOf(a.take), 1); pl.prog.push(a.take); log(s, '@' + p + ' takes a tarot from @' + q);
       if (pl.prog.length > MAX_PROG) pend(s, group(s), { kind: 'progDiscard', p });
       return;
     }
@@ -756,7 +769,7 @@ function resolve(s, seat, a, rand) {
   const pl = P(s, seat);
   switch (e.kind) {
     case 'discard': {
-      const c = a.cards || {}; if (cnt(c) !== e.n || !hasC(pl.hand, c)) err('Give up exactly ' + e.n + ' cards');
+      const c = cleanC(a.cards); if (cnt(c) !== e.n || !hasC(pl.hand, c)) err('Give up exactly ' + e.n + ' cards');
       payC(pl.hand, c); log(s, '@' + seat + ' gives up ' + e.n + (e.n === 1 ? ' card' : ' cards')); break;
     }
     case 'progDiscard': {
@@ -774,15 +787,25 @@ function resolve(s, seat, a, rand) {
     }
     case 'harbour': {
       if (COM.indexOf(a.com) < 0 || !pl.hand[a.com]) err('Give a talisman you hold');
-      pl.hand[a.com]--; addC(P(s, e.to).hand, a.com, 1); break;
+      pl.hand[a.com]--; addC(P(s, e.to).hand, a.com, 1); log(s, '@' + seat + ' gives @' + e.to + ' a talisman'); break;
     }
     case 'wedding': {
-      const c = a.cards || {}; if (cnt(c) !== 2 || !hasC(pl.hand, c)) err('Give exactly 2 cards');
-      payC(pl.hand, c); for (const k in c) addC(P(s, e.to).hand, k, c[k]); break;
+      const c = cleanC(a.cards); if (cnt(c) !== 2 || !hasC(pl.hand, c)) err('Give exactly 2 cards');
+      payC(pl.hand, c); for (const k in c) addC(P(s, e.to).hand, k, c[k]); log(s, '@' + seat + ' gives @' + e.to + ' 2 cards'); break;
     }
     case 'deserter': {
       const k = s.knights[a.kid]; if (!k || k.o !== seat || k.v === null) err('Choose one of your witches');
       s.pending = s.pending.filter(x => x !== e); deserterRemove(s, seat, e.to, a.kid); return;
+    }
+    case 'take': {
+      const c = cleanC(a.cards), h = P(s, e.from).hand; if (cnt(c) !== e.n || !hasC(h, c)) err('Take ' + e.n + ' cards they hold');
+      payC(h, c); for (const k in c) addC(pl.hand, k, c[k]); log(s, '@' + seat + ' takes ' + e.n + (e.n === 1 ? ' card' : ' cards') + ' from @' + e.from); break;
+    }
+    case 'takeCard': {
+      const cards = P(s, e.from).prog, i = cards.indexOf(a.card); if (i < 0) err('Choose a card they hold');
+      cards.splice(i, 1); pl.prog.push(a.card); s.pending = s.pending.filter(x => x !== e); log(s, '@' + seat + ' takes a tarot from @' + e.from);
+      if (pl.prog.length > MAX_PROG) pend(s, group(s), { kind: 'progDiscard', p: seat });
+      return;
     }
     case 'deserterPlace': {
       if (a.v === null || a.v === undefined) break;

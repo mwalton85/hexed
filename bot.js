@@ -226,6 +226,8 @@ function resolveFor(s, e) {
     case 'harbour': return [R({ com: COM.slice().sort(byDesc(k => h[k]))[0] })];
     case 'deserter': return [R({ kid: myKnights(s, p).sort((a, b) => s.knights[a].l - s.knights[b].l)[0] })];
     case 'deserterPlace': return [R({ v: knightSpot(s, p) }), R({ v: null })];
+    case 'take': return [R({ cards: pickCards(s.players[e.from].hand, e.n, {}) })];
+    case 'takeCard': return s.players[e.from].prog.map(card => R({ card }));
   }
   return [];
 }

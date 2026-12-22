@@ -1,0 +1,17 @@
+{
+  // npx wrangler deploy, from this folder, puts the tables on your own Cloudflare account
+  "name": "tables",
+  "main": "src/worker.js",
+  "compatibility_date": "2026-12-17",
+  "workers_dev": true,
+  "preview_urls": false,
+  // the only addresses the game may be played from
+  "vars": { "HOMES": "https://mwalton85.github.io" },
+  "durable_objects": {
+    "bindings": [
+      { "name": "TABLES", "class_name": "Table" },
+      { "name": "KEEPER", "class_name": "Keeper" }
+    ]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Table", "Keeper"] }]
+}

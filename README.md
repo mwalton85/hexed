@@ -4,7 +4,7 @@
 
 **Play it:** https://mwalton85.github.io/hexed/
 
-You can play against the computer or pass one phone round. Once it's on your Home Screen it works with no signal.
+Play against the computer, with friends on their own phones, or pass one phone round. Once it's on your Home Screen, everything but friends' tables works with no signal.
 
 ## Put it on your phone
 
@@ -13,6 +13,12 @@ You can play against the computer or pass one phone round. Once it's on your Hom
 **Android:** open the link in Chrome, tap the three dots, choose Add to Home screen, then Install.
 
 Open Hexed from its new icon once while you're online. After that it plays anywhere.
+
+## Play with friends
+
+Tap Begin, then **Friends, on their own phones**. That opens a table with a name, like Rowan 42. Send the invite and your friends take their seats. No one signs in: you each type a name, and your phone remembers your seat. The computer can fill any empty ones.
+
+Got the app already? Open it, tap Join a friend's table and type the table's name.
 
 ## What's in here
 
@@ -25,8 +31,15 @@ Open Hexed from its new icon once while you're online. After that it plays anywh
 | `art.js` | Every tile, piece, seal and tarot card, drawn in code |
 | `fonts.css` | The lettering |
 | `sw.js` | Keeps a copy on your phone, so it opens offline |
+| `server/` | The small program that looks after friends' tables. It runs on Cloudflare |
 
-Games are saved on the phone they're played on. Nothing is sent anywhere.
+## What's kept, and where
+
+Games against the computer, and ones where you pass the phone round, stay on your phone.
+
+A friends' table keeps the names people typed and the game itself. If you ask to be nudged when it's your turn, it also keeps the address your phone gives out for that. There are no accounts and nothing else is collected.
+
+Tables clear themselves away: after a week if the game never began, 45 days after the last move of an unfinished game, and two weeks after a finished one.
 
 ## Fonts
 

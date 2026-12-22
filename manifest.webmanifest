@@ -2,7 +2,7 @@
   "id": "hexed",
   "name": "Hexed",
   "short_name": "Hexed",
-  "description": "Raise your coven. A witchy board game for two to four players, against the computer or passing one phone round.",
+  "description": "Raise your coven. A witchy board game for two to four players: against the computer, with friends on their own phones, or passing one phone round.",
   "lang": "en-GB",
   "start_url": "./",
   "scope": "./",

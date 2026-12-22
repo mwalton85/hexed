@@ -1,20 +1,21 @@
 /* Hexed, kept on your phone. This holds a copy of every file the game needs, so it opens with no signal.
    Each file goes by the fingerprint of what is in it: a new version fetches only what changed, and nothing is swapped mid-game. */
 const FILES = {
-  "index.html": "10a1f10a98",
-  "style.css": "9e036d6e2a",
+  "index.html": "88dd57f597",
+  "style.css": "73e2f2b49e",
   "fonts.css": "07e68cd319",
-  "engine.js": "6a3f2f44b9",
-  "bot.js": "c3938b31e3",
-  "art.js": "576c16dabe",
-  "app.js": "fb76596b26",
-  "manifest.webmanifest": "8e41e79b41",
+  "engine.js": "ce64f5079f",
+  "bot.js": "a6d3382a32",
+  "art.js": "90158ab4ce",
+  "app.js": "4f0909dd3f",
+  "manifest.webmanifest": "f2d74b9589",
   "icons/icon-32.png": "dc3498ba5a",
   "icons/icon-180.png": "00b80966b4",
   "icons/icon-192.png": "c74dc49ff8",
-  "icons/icon-512.png": "30741aef47"
+  "icons/icon-512.png": "30741aef47",
+  "icons/badge-96.png": "a511575fea"
 };
-const SHELF = 'hexed-f689744078', at = f => new URL(f + '?v=' + FILES[f], self.registration.scope).href;
+const SHELF = 'hexed-ef9590d6a8', at = f => new URL(f + '?v=' + FILES[f], self.registration.scope).href;
 const mark = async r => [...new Uint8Array(await crypto.subtle.digest('SHA-256', await r.clone().arrayBuffer()))].slice(0, 5).map(b => b.toString(16).padStart(2, '0')).join('');
 const right = async (f, r) => r.ok && await mark(r) === FILES[f];
 
@@ -34,6 +35,22 @@ self.addEventListener('activate', ev => {
   ev.waitUntil((async () => {
     for (const k of await caches.keys()) if (k.startsWith('hexed-') && k !== SHELF) await caches.delete(k);
     await self.clients.claim();
+  })());
+});
+/* a nudge from a shared table: it's your turn, and Hexed isn't open */
+self.addEventListener('push', ev => {
+  let d = {}; try { d = ev.data.json(); } catch (e) { /* then say the least */ }
+  const s = /^[a-z]{2,12}-\d\d$/.test(d.table || '') ? d.table : '';
+  if (navigator.setAppBadge) navigator.setAppBadge().catch(() => { /* no badge, then */ });
+  ev.waitUntil(self.registration.showNotification(String(d.title || 'Your turn in Hexed').slice(0, 80), { body: String(d.body || 'The table’s waiting.').slice(0, 160), tag: 'hexed-' + s, renotify: true, icon: 'icons/icon-192.png', badge: 'icons/badge-96.png', data: { table: s } }));
+});
+self.addEventListener('notificationclick', ev => {
+  const s = (ev.notification.data || {}).table || ''; ev.notification.close();
+  ev.waitUntil((async () => {
+    const open = (await self.clients.matchAll({ type: 'window', includeUncontrolled: true })).find(c => c.url.startsWith(self.registration.scope));
+    if (!open) return self.clients.openWindow(self.registration.scope + (s ? '#' + s : ''));
+    if (s) open.postMessage({ table: s });
+    return open.focus();
   })());
 });
 self.addEventListener('fetch', ev => {
