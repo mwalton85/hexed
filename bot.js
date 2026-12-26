@@ -134,7 +134,7 @@ function cardPlay(s, p, c) {
     case 'commercialHarbor': {
       const g = goal(s, p), offers = {}, left = Object.assign({}, h);
       O.forEach(q => {
-        if (!COM.some(k => s.players[q].hand[k] > 0)) return;
+        if (!E.cnt(s.players[q].hand)) return;                             // whether they hold a talisman is theirs to know
         const k = RES.slice().sort(byDesc(x => surplusOf(left, g, x)))[0];
         if (left[k] > (g[k] || 0)) { offers[q] = k; left[k]--; }
       });
@@ -240,16 +240,18 @@ function acceptOffer(s, q) {
   for (const k in o.get) if (h[k] - o.get[k] < (g[k] || 0)) return false;
   return Object.keys(o.give).some(k => o.give[k] > 0 && (g[k] || 0) > (h[k] || 0));
 }
+/* asked to name a price: what it's short of first, then whatever their land gives most. What they hold is theirs to know */
 function counterWant(s, q) {
-  const o = s.offer, h = s.players[q].hand, oh = s.players[o.from].hand;
-  if (E.vp(s, o.from) >= E.WIN - 3 || !E.hasC(h, o.get)) return null;
+  const o = s.offer, h = s.players[q].hand, n = E.cnt(o.get);
+  if (E.vp(s, o.from) >= E.WIN - 3 || !E.hasC(h, o.get) || E.cnt(s.players[o.from].hand) < n) return null;
   const g = goal(s, q);
   for (const k in o.get) if (h[k] - o.get[k] < (g[k] || 0)) return null;
-  const n = E.cnt(o.get), want = {}, d = deficit(h, g);
-  const order = ALL.filter(k => !o.get[k] && (oh[k] || 0) > 0).sort(byDesc(k => (d[k] || 0) * 3 + (oh[k] || 0) * 0.1 + (COM.indexOf(k) >= 0 ? 0.5 : 0)));
-  let got = 0;
-  for (const k of order) { while (got < n && (want[k] || 0) < oh[k]) { want[k] = (want[k] || 0) + 1; got++; } if (got >= n) break; }
-  return got === n ? want : null;
+  const want = {}, d = deficit(h, g), y = yields(s, o.from);
+  const order = ALL.filter(k => !o.get[k]).sort(byDesc(k => (d[k] || 0) * 30 + y[k]));
+  let left = n;
+  for (const k of order) { const x = Math.min(left, d[k] || 0); if (x) { want[k] = x; left -= x; } }
+  if (left) want[order[0]] = (want[order[0]] || 0) + left;
+  return want;
 }
 function setupAction(s, p) {
   const su = s.setup, second = su.i >= s.players.length;

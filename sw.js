@@ -1,11 +1,11 @@
 /* Hexed, kept on your phone. This holds a copy of every file the game needs, so it opens with no signal.
    Each file goes by the fingerprint of what is in it: a new version fetches only what changed, and nothing is swapped mid-game. */
 const FILES = {
-  "index.html": "baece91d28",
+  "index.html": "e9bb8fa775",
   "style.css": "5e153ce75e",
   "fonts.css": "07e68cd319",
   "engine.js": "51292442b1",
-  "bot.js": "e9875bf593",
+  "bot.js": "f04be05ea8",
   "art.js": "90158ab4ce",
   "app.js": "52f5843ff7",
   "manifest.webmanifest": "f2d74b9589",
@@ -15,7 +15,7 @@ const FILES = {
   "icons/icon-512.png": "30741aef47",
   "icons/badge-96.png": "a511575fea"
 };
-const SHELF = 'hexed-d74e73adf0', at = f => new URL(f + '?v=' + FILES[f], self.registration.scope).href;
+const SHELF = 'hexed-f2f295228c', at = f => new URL(f + '?v=' + FILES[f], self.registration.scope).href;
 const mark = async r => [...new Uint8Array(await crypto.subtle.digest('SHA-256', await r.clone().arrayBuffer()))].slice(0, 5).map(b => b.toString(16).padStart(2, '0')).join('');
 const right = async (f, r) => r.ok && await mark(r) === FILES[f];
 
