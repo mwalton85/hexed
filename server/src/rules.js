@@ -52,7 +52,7 @@ export function hide(s, me) {
 /* What a visitor sees through the door: who is sitting there, and the island before anyone built on it */
 export function door(s) {
   return {
-    v: s.v, phase: s.phase === 'lobby' ? 'lobby' : 'shut', players: s.players.map(p => ({ uid: p.uid, c: p.c, bot: p.bot, hand: {}, prog: [], vp: { defender: 0, printer: 0, constitution: 0 }, impr: { trade: 0, politics: 0, science: 0 } })),
+    v: s.v, phase: s.phase === 'lobby' ? 'lobby' : 'shut', players: s.players.map(p => ({ uid: p.uid, c: p.c, bot: p.bot, skill: p.skill, hand: {}, prog: [], vp: { defender: 0, printer: 0, constitution: 0 }, impr: { trade: 0, politics: 0, science: 0 } })),
     board: { hexes: s.board.hexes, harbours: s.board.harbours, robber: s.board.hexes.findIndex(h => h.t === 'desert') }, buildings: {}, roads: {}, knights: {},
     barb: { pos: 0, attacked: false, attacks: 0 }, metro: { trade: null, politics: null, science: null }, longest: null, merchant: null, turn: null, setup: null, pending: [], offer: null, log: [], winner: null, lastRoll: null
   };
