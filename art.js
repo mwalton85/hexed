@@ -79,6 +79,25 @@ function wax(i, c) {
 }
 const seal = (i, c, px, cls) => `<svg class="${cls || 'seal'}" viewBox="-13.4 -13.4 26.8 26.8" width="${px}" height="${px}" aria-hidden="true">${wax(i, c)}</svg>`;
 
+/* ---------- candles ----------
+   One for each level of skill: a stub in a saucer, a stout one on a stand, a tall one over three moons. 0,0 is the foot */
+const CANDLE = [
+  [8.4, 20, 7, 'M-15,-7 H15 L11.5,-1.4 H-11.5 Z', 1.5], [7.2, 34, 10, 'M-11,-10 H11 L8,-6.6 H-8 Z M-3,-6.6 H3 L4,-3 H-4 Z M-10,0 Q-9,-3 -4,-3 H4 Q9,-3 10,0 Z', 1.4], [5.2, 48, 14, 'M-8,-14 H8 L6,-11 H-6 Z M-1.8,-11 H1.8 V-3 H-1.8 Z M-11,0 Q-9,-3.2 -4,-3.2 H4 Q9,-3.2 11,0 Z', 1.3]
+];
+function candle(i, on) {
+  const [w, h, b, stand, sw] = CANDLE[i], t = -b - h, wax = on ? STOCK : '#5a5145', brass = on ? GOLD : '#5f5234';
+  const part = (d, f, k) => `<path d="${d}" fill="${f}" stroke="${INK}" stroke-width="${k}" stroke-linejoin="round"/>`;
+  return `<svg class="cdl" viewBox="-26 -92 52 94" aria-hidden="true"><g>${on ? `<circle class="gw" data-k="gw" data-out cy="${t - 9}" r="26" fill="url(#glow)"/>` : ''}</g>`
+    + part(`M${-w},${-b} V${t + 3} C${-w},${n1(t - .6)} ${n1(-w + 2.4)},${n1(t + 1.6)} ${n1(-w * .35)},${n1(t + .8)} C${n1(w * .2)},${t} ${n1(w * .5)},${n1(t + 1.4)} ${w},${n1(t + 1.2)} V${-b} Z`, wax, 1.6)
+    + ln(`M${n1(w - 2)},${-b - 2} V${t + 6} M${n1(w - 4)},${-b - 2} V${n1(t + h * .5)}`, .9, on ? '#7a6c50' : '#3a342b')
+    + (i ? '' : `<circle cx="18" cy="-5.6" r="3.6" fill="none" stroke="${INK}" stroke-width="4"/><circle cx="18" cy="-5.6" r="3.6" fill="none" stroke="${brass}" stroke-width="1.8"/>`) + part(stand, brass, sw)
+    + (i === 2 ? `<circle cy="-7.2" r="3" fill="${brass}" stroke="${INK}" stroke-width="1.1"/>${both(part('M4.6,-10.6 A3.8,3.8 0 1 1 4.6,-3.8 A5,5 0 0 0 4.6,-10.6 Z', brass, 1))}` : '')
+    + ln(`M0,${t + 1} V${t - 4}`, 1.5, on ? INK : '#8f8878')
+    + `<g transform="translate(0 ${t - 9})">${on ? `<g class="lick" data-k="fl" data-out><g class="sway">${flame(1.05)}</g></g>` : `<path class="smoke" data-k="sm" d="M0,3 C-5,-3 5,-8 0,-14 C-4,-19 3,-22 1,-27" fill="none" stroke="${STOCK}" stroke-width="1.7" stroke-linecap="round"/>`}</g></svg>`;
+}
+/* the same, tiny */
+const taper = () => `<svg class="tpr" viewBox="-6 -20 12 21" aria-hidden="true"><path d="M-2.6,0 V-8.4 Q0,-9.4 2.6,-8.4 V0 Z" fill="${STOCK}"/><g transform="translate(0 -12.4)">${flame(.52)}</g></svg>`;
+
 /* ---------- the pieces: cream walls, the coven's colour on top ---------- */
 const cottage = c => `<g transform="translate(0 -3)"><path d="M-7.2,8 V-1 L0,-8.6 L7.2,-1 V8 Z" fill="${BONE}" stroke="${INK}" stroke-width="3.4" stroke-linejoin="round"/><path d="M-7.2,8 V-1 L0,-8.6 L7.2,-1 V8 Z" fill="${BONE}"/><path d="M-10,1.6 L0,-9.6 L10,1.6 L7.6,3 L0,-5.2 L-7.6,3 Z" fill="${c}" stroke="${INK}" stroke-width="1.3" stroke-linejoin="round"/><path d="M-2,8 V3.4 Q0,1.2 2,3.4 V8 Z" fill="${INK}"/></g>`;
 const seatSvg = art => `<circle cx="3.3" cy="-23.4" r="7.5" fill="${INK}"/>`;
@@ -227,5 +246,5 @@ const UI = {
 };
 const ui = (k, px, w) => `<svg class="ui" viewBox="-12 -12 24 24" width="${px || 24}" height="${px || 24}" aria-hidden="true"><path d="${UI[k]}" fill="none" stroke="currentColor" stroke-width="${w || (k === 'solo' ? 1.7 : 1.4)}" stroke-linejoin="round" stroke-linecap="round"/></svg>`;
 
-return { INK, BONE, STOCK, GOLD, LEAF, RUBRIC, FIRE, EMB, EMB2, MUTE, LAND, PARENT, SUIT, TILES, RUNES, rad, polar, seq, n1, n2, hexPts, at, defs, cut, token, harbour, harbourText, sign, flame, hexfoil, wax, seal, cottage, tower, wardSvg, witch, warlock, peddler, road, icon, letter, pic, PIC, ground, ui };
+return { INK, BONE, STOCK, GOLD, LEAF, RUBRIC, FIRE, EMB, EMB2, MUTE, LAND, PARENT, SUIT, TILES, RUNES, rad, polar, seq, n1, n2, hexPts, at, defs, cut, token, harbour, harbourText, sign, flame, hexfoil, wax, seal, cottage, tower, wardSvg, candle, taper, witch, warlock, peddler, road, icon, letter, pic, PIC, ground, ui };
 })();

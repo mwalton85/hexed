@@ -24,7 +24,7 @@ svg{display:block}
 
 /* ---------- plates and frames: the notched corners of an old door ---------- */
 .plate,.frame{position:relative;display:flex;align-items:center;justify-content:center;gap:8px;text-align:center;font:400 23px/1 var(--fell);min-height:var(--ah);padding:0 18px;transition:transform .12s ease,opacity .25s ease}
-.plate{color:var(--ink);--c:var(--gold);background:radial-gradient(circle at 0 0,transparent 6px,var(--c) 6.6px) 0 0/51% 51% no-repeat,radial-gradient(circle at 100% 0,transparent 6px,var(--c) 6.6px) 100% 0/51% 51% no-repeat,radial-gradient(circle at 0 100%,transparent 6px,var(--c) 6.6px) 0 100%/51% 51% no-repeat,radial-gradient(circle at 100% 100%,transparent 6px,var(--c) 6.6px) 100% 100%/51% 51% no-repeat}
+.plate{color:var(--ink);--c:var(--gold);background:linear-gradient(var(--c),var(--c)) 50%/calc(100% - 4px) 6px no-repeat,linear-gradient(var(--c),var(--c)) 50%/6px calc(100% - 4px) no-repeat,radial-gradient(circle at 0 0,transparent 6px,var(--c) 6.6px) 0 0/51% 51% no-repeat,radial-gradient(circle at 100% 0,transparent 6px,var(--c) 6.6px) 100% 0/51% 51% no-repeat,radial-gradient(circle at 0 100%,transparent 6px,var(--c) 6.6px) 0 100%/51% 51% no-repeat,radial-gradient(circle at 100% 100%,transparent 6px,var(--c) 6.6px) 100% 100%/51% 51% no-repeat}
 .plate::before,.frame::before,.slip::before{content:"";position:absolute;pointer-events:none;--r:6px;
   background:linear-gradient(var(--l),var(--l)) center 0/calc(100% - var(--r)*2) 1px no-repeat,linear-gradient(var(--l),var(--l)) center 100%/calc(100% - var(--r)*2) 1px no-repeat,linear-gradient(var(--l),var(--l)) 0 center/1px calc(100% - var(--r)*2) no-repeat,linear-gradient(var(--l),var(--l)) 100% center/1px calc(100% - var(--r)*2) no-repeat,
   radial-gradient(circle at 0 0,transparent 5.2px,var(--l) 5.6px,var(--l) 6.1px,transparent 6.6px) 0 0/8px 8px no-repeat,radial-gradient(circle at 100% 0,transparent 5.2px,var(--l) 5.6px,var(--l) 6.1px,transparent 6.6px) 100% 0/8px 8px no-repeat,radial-gradient(circle at 0 100%,transparent 5.2px,var(--l) 5.6px,var(--l) 6.1px,transparent 6.6px) 0 100%/8px 8px no-repeat,radial-gradient(circle at 100% 100%,transparent 5.2px,var(--l) 5.6px,var(--l) 6.1px,transparent 6.6px) 100% 100%/8px 8px no-repeat}
@@ -223,10 +223,16 @@ svg{display:block}
 .rules p{color:var(--dim);line-height:1.42}
 .seg{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:8px}.seg button{min-height:48px;font:400 20px/1 var(--fell);text-align:center;color:var(--mute);border-radius:4px;box-shadow:inset 0 0 0 1px var(--faint)}.seg .sel{color:var(--bone);box-shadow:inset 0 0 0 1.6px var(--leaf)}
 .sheetbox .sigils{margin:0 auto}
-/* how skilled each computer coven is */
-.seg.skill{gap:5px;flex:1}.seg.skill button{min-height:44px;font-size:clamp(14.5px,4.1vw,17px)}
-.foes{display:grid;gap:9px}.foes>div{display:grid;grid-template-columns:36px minmax(0,1fr);column-gap:10px;align-items:center}.foes b{grid-row:2;font:400 14px/1 var(--fell);color:var(--dim);text-align:center;margin-top:1px}.foes .seg{grid-row:1/3;grid-column:2}
-.skey{list-style:none;margin:12px 0 2px;padding:0;font-size:15px;line-height:1.4;color:var(--mute)}.skey b{font:400 16px/1 var(--fell);color:var(--dim)}
+/* how skilled each computer coven is: a candle for each level, lit up to the one you choose */
+.candles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));max-width:380px;margin:8px auto 0}
+.candles button{display:flex;flex-direction:column;align-items:center;gap:6px;color:var(--mute);transition:color .3s}.candles b{font:400 18px/1 var(--fell)}.candles [aria-pressed=true]{color:var(--bone)}
+.cdl{height:clamp(84px,calc(var(--H)*.158),124px);width:auto;overflow:visible}
+.candles+.say2{margin:7px 0 10px;font-size:16px}
+.cdl path,.cdl circle{transition:fill .45s ease,stroke .45s ease}
+.cdl .sway,.lick{transform-box:fill-box;transform-origin:50% 90%}.cdl .sway{animation:sway 1.7s ease-in-out infinite alternate}
+.lick.new{animation:catch .6s ease-out both}@keyframes catch{from{transform:scale(0)}35%{transform:scale(.5,.75)}65%{transform:scale(1.15,1.32)}to{transform:none}}.gw{transform-box:fill-box;transform-origin:50% 50%}.gw.new{animation:show .8s ease both}
+.candles button:nth-child(2) .new{animation-delay:.07s}.candles button:nth-child(3) .new{animation-delay:.14s}
+.cdl .out{opacity:0;transform:scale(.3);transition:opacity .22s ease,transform .22s ease}.smoke{opacity:0}.smoke.new{animation:wisp 1.4s ease-out}@keyframes wisp{25%{opacity:.5}to{opacity:0;transform:translateY(-12px)}}
 .howto{display:flex;gap:14px;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none;margin:0 -16px;padding:4px 32px}.howto::-webkit-scrollbar{display:none}
 .hc{flex:0 0 calc(100% - 4px);scroll-snap-align:center;background:var(--stock);color:var(--ink);border-radius:6px;padding:16px 18px 18px;text-align:center}.hi{height:104px;display:flex;align-items:center;justify-content:center;gap:7px;border-bottom:1px solid var(--ink);margin:0 0 14px;padding-bottom:12px}.hi .round{width:66px;height:66px;box-shadow:none}.hc h3{font-size:26px;color:var(--rub);margin-bottom:7px}.hc p{line-height:1.36;text-wrap:pretty}.h13{font-size:78px;color:var(--rub)}
 .hnav{display:flex;justify-content:center;align-items:center;gap:12px;margin-top:8px}.hnav .x{margin:0;color:var(--bone)}.flip svg{transform:scaleX(-1)}.hdots{display:flex;gap:7px}.hdots i{width:7px;height:7px;transform:rotate(45deg);box-shadow:inset 0 0 0 1px var(--gold)}.hdots .on{opacity:1;background:var(--gold)}
@@ -290,17 +296,17 @@ svg{display:block}
 .nameit{display:block;margin:2px 0 6px}.nameit span{display:block;font:400 19px/1.05 var(--fell);margin-bottom:8px}
 .nameit input{display:block;width:100%;height:54px;border:0;border-radius:3px;background:var(--ink);box-shadow:0 0 0 1px var(--hair);color:var(--bone);caret-color:var(--leaf);font:400 25px/1 var(--fell);padding:0 15px;-webkit-appearance:none;appearance:none;-webkit-user-select:text;user-select:text}
 .nameit input::placeholder{color:#6f6656;opacity:1}.nameit input:focus{outline:none;box-shadow:0 0 0 1.6px var(--leaf)}
-.shared #seats{position:relative;place-self:stretch;width:100%;display:block;container-type:size}
-.shared #seats>*{--ri:min(54.8cqw,45.1cqh,236px);--ss:clamp(40px,calc(var(--ri)*.355),68px);position:absolute;left:50%;top:50.6%}
-.shared .seat{--w:calc(var(--ri)*.68);width:var(--w);min-height:0;gap:0;translate:-50% calc(var(--ss)*-.5);touch-action:manipulation}.shared .seat:disabled{cursor:default}
-.shared .seat .seal,.shared .seat.empty i{width:var(--ss);height:var(--ss);margin:0}.shared .seat.empty i{display:grid;place-items:center;color:var(--gold);background:rgba(12,10,9,.7)}
-.shared .seat b{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:min(clamp(17px,calc(var(--ri)*.128),24px),calc(var(--w)*2/var(--n,6)));margin-top:clamp(2px,calc(var(--ri)*.026),6px)}.shared .seat small{font-size:clamp(12px,calc(var(--ri)*.082),15px);line-height:1.25;white-space:nowrap;text-align:center}.shared .seat.empty b{color:var(--mute);font-size:clamp(15.5px,calc(var(--ri)*.11),20px)}
-.shared .seat.p1,.shared .seat.p3{--w:min(calc(var(--ri)*.68),calc(100cqw - var(--ri)*1.27 - 8px))}
-.shared .seat.p0{margin-top:calc(var(--ri)*.45)}.shared .seat.p2{margin-top:calc(var(--ri)*-.75)}.shared .seat.p1{margin:calc(var(--ri)*-.14) 0 0 calc(var(--ri)*-.635)}.shared .seat.p3{margin:calc(var(--ri)*-.14) 0 0 calc(var(--ri)*.635)}
-@container (max-height:236px){.shared .seat small{display:none}}
+.seated #seats{position:relative;place-self:stretch;width:100%;display:block;container-type:size}
+.seated #seats>*{--ri:min(54.8cqw,45.1cqh,236px);--ss:clamp(40px,calc(var(--ri)*.355),68px);position:absolute;left:50%;top:50.6%}
+.seated .seat{--w:calc(var(--ri)*.68);width:var(--w);min-height:0;gap:0;translate:-50% calc(var(--ss)*-.5);touch-action:manipulation}.seated .seat:disabled{cursor:default}
+.seated .seat .seal,.seated .seat.empty i{width:var(--ss);height:var(--ss);margin:0}.seated .seat.empty i{display:grid;place-items:center;color:var(--gold);background:rgba(12,10,9,.7)}
+.seated .seat b{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:min(clamp(17px,calc(var(--ri)*.128),24px),calc(var(--w)*2/var(--n,6)));margin-top:clamp(2px,calc(var(--ri)*.026),6px)}.seated .seat small{font-size:clamp(12px,calc(var(--ri)*.082),15px);line-height:1.25;white-space:nowrap;text-align:center}.seated .seat.empty b{color:var(--mute);font-size:clamp(15.5px,calc(var(--ri)*.11),20px)}
+.seated .seat.p1,.seated .seat.p3{--w:min(calc(var(--ri)*.68),calc(100cqw - var(--ri)*1.27 - 8px))}
+.seated .seat.p0{margin-top:calc(var(--ri)*.45)}.seated .seat.p2{margin-top:calc(var(--ri)*-.75)}.seated .seat.p1{margin:calc(var(--ri)*-.14) 0 0 calc(var(--ri)*-.635)}.seated .seat.p3{margin:calc(var(--ri)*-.14) 0 0 calc(var(--ri)*.635)}
+@container (max-height:236px){.seated .seat small{display:none}}
 .seat.off{opacity:.38}.seat.asked .seal{outline:1.6px solid var(--leaf);outline-offset:4px;border-radius:50%}
 .tname{translate:-50% -50%;margin-top:calc(var(--ri)*-.035);display:grid;justify-items:center;gap:clamp(1px,calc(var(--ri)*.018),4px);pointer-events:none;text-align:center;white-space:nowrap;text-shadow:0 0 8px var(--ink)}.tname small{font:italic 400 clamp(13.5px,calc(var(--ri)*.092),17px)/1 var(--fell);color:var(--dim)}.tname b{font:400 clamp(17px,min(calc(var(--ri)*.184),calc(var(--ri)*1.5/var(--len,9))),38px)/1 var(--fell);color:var(--leaf)}
-#app.shared[data-mode=gather] .lit{opacity:.07}#app.shared[data-mode=gather] #l-land{opacity:.8}
+#app.seated[data-mode=gather] .lit{opacity:.07}#app.seated[data-mode=gather] #l-land{opacity:.8}
 .tell{font-size:17px;line-height:1.36;text-align:center;text-wrap:balance;color:var(--dim);max-width:330px;padding:6px 0}
 #front>.plate.wait{width:auto;padding:0 22px}
 .tcode{display:grid;justify-items:center;gap:6px;padding:4px 0 14px}.tcode small{font:italic 400 16px/1 var(--fell);color:var(--dim)}.tcode b{font:400 40px/1 var(--fell);color:var(--leaf)}
@@ -317,3 +323,15 @@ svg{display:block}
 .slip p.mine{color:var(--bone)}.slip .gi+.gi{margin-left:7px}
 #front>.plate.big.wait{width:auto;min-width:240px;font-size:20px;padding:0 24px}
 #app[data-mode=gather] #front .links{margin-top:4px}
+/* choosing your rivals: the pop-up sits beside the table, and only the seat it's for and the omens stay lit */
+.tapers{display:flex;justify-content:center;gap:1px;margin:1px 0 0}.tpr{height:clamp(15px,calc(var(--ri)*.105),20px);width:auto}
+.tname.omens{margin-top:calc(var(--ri)*.025)}.omens b.new{animation:show .6s ease}
+.seat[data-a^=foe],.omens,#stage{transition:opacity .36s ease}.seat[data-a^=foe]{transition:opacity .36s ease,margin .6s var(--ease)}
+#seats .out{opacity:0;pointer-events:none;transition:opacity .36s ease}
+.arriving .seat[data-a^=foe].new,.arriving .omens.new{animation:rise2 .6s var(--ease) .16s backwards}.arriving .omens.new{animation:show .7s ease .62s backwards}
+.arriving .seat[data-a^=foe].p1{animation-delay:.27s}.arriving .seat[data-a^=foe].p2{animation-delay:.38s}.arriving .seat[data-a^=foe].p3{animation-delay:.49s}
+.choosing #stage,.choosing .seat:not(.sel),#app.choosing #front{opacity:.36}#app[data-mode=gather]:not(.arriving) #front{transition:opacity .36s ease}
+#sheet.beside{pointer-events:none}#sheet.beside.open{background:none}.beside .sheetbox{pointer-events:auto}
+.beside .btns{margin-top:4px}.beside .btns>*{flex:1 1 0;padding:0 8px}.beside .frame{font-size:clamp(17px,5.2vw,20px);white-space:nowrap}
+.beside .sig:disabled{opacity:.42}
+.rising{position:fixed;z-index:15;pointer-events:none;transform-origin:0 0}
