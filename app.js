@@ -85,7 +85,6 @@ const goodsTxt = c => sortK(Object.keys(c).filter(k => c[k])).map(k => `<span cl
 /* how well a computer coven plays: what bot.js calls it, what we call it, and what to expect */
 const SKILL = [['easy', 'Apprentice', 'Still learning, and misses a lot'], ['', 'Practitioner', 'Knows the craft, and plays it steadily'], ['hard', 'Priestess', 'Plans whole turns ahead, and strikes bargains']];
 const skillOf = p => SKILL.find(x => x[0] === (p.skill || '')) || SKILL[1];
-const skillSeg = (now, a, attr) => `<div class="seg skill" role="group">${SKILL.map(([k, n]) => `<button class="${k === (now || '') ? 'sel' : ''}" aria-pressed="${k === (now || '')}" data-a="${a}" data-id="${k}" ${attr || ''}>${n}</button>`).join('')}</div>`;
 
 /* ---------- the state of the page ---------- */
 let S = null, db = null, user = null, me = 'local', ref = null, unsub = null, games = [], names = {}, busy = false, listUnsub = null;
@@ -329,17 +328,12 @@ async function newGame() {
   try { await db.doc('games/' + id).set({ created: Date.now(), owner: me, state: s, updated: Date.now() }); openGame(id); }
   catch (e) { toast(e.code === 'invalid_argument' ? 'You can view this page but not start games' : 'Could not create the game'); }
 }
-/* the skills you last chose for the computer covens, first rival first */
-function rivals() { if (!ui.rivals) { const r = recall('hexed-rivals', []); ui.rivals = [0, 1, 2].map(i => Array.isArray(r) && SKILL.some(x => x[0] === r[i]) ? r[i] : ''); } return ui.rivals; }
-function startLocal(n, bots) {
+/* a game on this phone. seats: who plays, in order round the table. s: a table that's already laid, if there is one */
+function startLocal(seats, s) {
   if (net.desk) stopFinding();
-  local.on = true; let s = E.newGame({});
-  for (let i = 0; i < n; i++) s = E.act(s, 0, { type: 'join', uid: 'local' + i });
-  for (let i = 0; i < (bots || 0); i++) s = E.act(s, 0, { type: 'join', uid: 'bot' + i, bot: true, skill: rivals()[i] });
-  if (Number.isInteger(ui.myCoven)) {
-    const rest = [0, 1, 2, 3, 4, 5].filter(c => c !== ui.myCoven);
-    s.players.forEach((p, i) => { p.c = i === 0 ? ui.myCoven : rest[i - 1]; });
-  }
+  local.on = true; s = s || E.newGame({});
+  seats.forEach((q, i) => { s = E.act(s, 0, { type: 'join', uid: (q.bot ? 'bot' : 'local') + i, bot: q.bot, skill: q.k }); });
+  s.players.forEach((p, i) => { p.c = seats[i].c; });
   ui.game2 = null; ui.zoom = null; ui.sheet = null;
   S = E.act(s, 0, { type: 'start' }); S.v = 1; onState();
 }
@@ -445,7 +439,7 @@ function ringHtml(n, say, warm, tap) {
 const ringName = i => { const n = PC[i].n.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase(); return /^[a-z][a-z '’-]*$/.test(n) ? n : COVENS[covenOf(i)].n.toLowerCase(); };
 function ringWords(mode) {
   if (mode === 'title') return [0, 'raise your coven', false];
-  if (mode === 'gather') return [0, net.on ? (ui.door === 'back' ? 'the game has begun' : 'the covens gather') : 'the covens are gathering', false];
+  if (mode === 'gather') return [0, net.on ? (ui.door === 'back' ? 'the game has begun' : 'the covens gather') : local.on ? 'choose your rivals' : 'the covens are gathering', false];
   if (S.phase === 'over') return [ui.breach ? 7 : Math.min(7, S.barb.pos), ringName(S.winner) + ' has raised the coven', false];
   if (ui.breach) return [7, 'the seventh seal is broken', true];
   const n = Math.min(7, S.barb.pos);
@@ -794,9 +788,9 @@ function render() {
   } else { morph($('note'), ''); morph($('front'), mode === 'title' ? frontHtml() : gatherHtml()); }
   morph($('seats'), mode === 'gather' ? seatsHtml() : '');
   morph($('side'), sideHtml(mode));
-  app.classList.toggle('shared', net.on); document.body.classList.toggle('sharing', net.on);
+  app.classList.toggle('shared', net.on); if (mode === 'gather') app.classList.toggle('seated', net.on || local.on); app.classList.toggle('choosing', !!ui.sheet && ui.sheet.t === 'foe'); document.body.classList.toggle('sharing', net.on);
   renderSheet(); renderLift();
-  if (shown !== mode) { if (mode === 'play') { app.classList.add('arriving'); setTimeout(() => app.classList.remove('arriving'), 1700); } void app.offsetWidth; shown = mode; app.dataset.mode = mode; }
+  if (shown !== mode) { if (mode !== 'title') { app.classList.add('arriving'); setTimeout(() => app.classList.remove('arriving'), 1700); } void app.offsetWidth; shown = mode; app.dataset.mode = mode; }
   app.classList.toggle('picking', !!pick); app.classList.toggle('names', ckHand()); app.classList.toggle('mine', mode === 'play' && acting() !== null);
 }
 
@@ -863,7 +857,7 @@ function listsHtml(c) {
 
 /* ---------- gathering friends ---------- */
 function seatsHtml() {
-  if (net.on) return netSeatsHtml();
+  if (net.on) return netSeatsHtml(); if (local.on) return rivalSeatsHtml();
   const mine = mySeats(), n = S.players.length;
   return [0, 1, 2, 3].map(i => {
     const p = S.players[i];
@@ -874,9 +868,9 @@ function seatsHtml() {
   }).join('');
 }
 const pickSeat = () => { const m = mySeats(); return m.indexOf(ui.pickSeat) >= 0 ? ui.pickSeat : m[0]; };
-const sigils = (sel, a, attr, off) => `<div class="sigils">${COVENS.map((c, i) => `<button class="sig${sel === i ? ' sel' : ''}" data-a="${a}" data-id="${i}" ${attr || ''} ${off && off(i) ? 'disabled' : ''} aria-label="The ${c.n} coven"><span>${sealC(i, 40)}</span>${c.n}</button>`).join('')}</div>`;
+const sigils = (sel, a, attr, off, tag) => `<div class="sigils">${COVENS.map((c, i) => `<button class="sig${sel === i ? ' sel' : ''}" data-a="${a}" data-id="${i}" ${attr || ''} ${off && off(i) ? 'disabled' : ''} aria-label="The ${c.n} coven"><span>${sealC(i, 40)}</span>${tag && tag(i) || c.n}</button>`).join('')}</div>`;
 function gatherHtml() {
-  if (net.on) return netGatherHtml();
+  if (net.on) return netGatherHtml(); if (local.on) return rivalGatherHtml();
   const mine = mySeats(), n = S.players.length;
   const q = pickSeat(), pickers = mine.length ? sigils(covenOf(q), 'pickcoven', `data-q="${q}"`, i => S.players.some((p, j) => j !== q && covenOf(j) === i)) : '';
   const main = !mine.length ? (n < 4 ? '<button class="plate" data-a="join">Take a seat</button>' : '') : n >= 2 ? '<button class="plate" data-a="start">Begin</button>' : '<button class="plate" data-a="invite">Invite friends</button>';
@@ -895,7 +889,7 @@ const HOWTO = [
 /* ---------- sheets: they rise from your side of the table ---------- */
 function sheetWrap(title, body, opt) {
   const o = opt || {};
-  return `<div class="sheetbox${o.cls ? ' ' + o.cls : ''}" role="dialog" aria-modal="true" aria-label="${esc(title)}" tabindex="-1"><header>${o.back ? `<button class="x back" data-a="${o.back}" aria-label="Back">${A.ui('back', 22)}</button>` : '<span></span>'}<h2>${esc(title)}</h2>${o.stay ? '<span></span>' : `<button class="x" data-a="close" aria-label="Close">${A.ui('close', 20)}</button>`}</header><div class="sb">${body}</div></div>`;
+  return `<div class="sheetbox${o.cls ? ' ' + o.cls : ''}" role="dialog" aria-modal="${!o.beside}" aria-label="${esc(title)}" tabindex="-1"><header>${o.back ? `<button class="x back" data-a="${o.back}" aria-label="Back">${A.ui('back', 22)}</button>` : '<span></span>'}<h2>${esc(title)}</h2>${o.stay ? '<span></span>' : `<button class="x" data-a="close" aria-label="Close">${A.ui('close', 20)}</button>`}</header><div class="sb">${body}</div></div>`;
 }
 let sheetGone = null, lastFocus = null;
 function renderSheet() {
@@ -906,7 +900,7 @@ function renderSheet() {
     if (el.classList.contains('open')) { el.classList.remove('open'); if (lastFocus && lastFocus.isConnected) lastFocus.focus({ preventScroll: true }); lastFocus = null; }
     sheetGone = setTimeout(() => { if (!el.classList.contains('open')) { el.innerHTML = ''; el._h = undefined; el._t = undefined; } }, STILL ? 0 : 380); return;
   }
-  const fresh = !el.classList.contains('open');
+  const fresh = !el.classList.contains('open'); el.classList.toggle('beside', sh.t === 'foe');
   if (fresh || el._t !== sh.t + (sh.mode || '')) { el.innerHTML = ''; el._h = undefined; el._t = sh.t + (sh.mode || ''); }
   morph(el, html);
   if (fresh) { lastFocus = document.activeElement; void el.offsetWidth; el.classList.add('open'); const b = el.querySelector('.sheetbox'); if (b) b.focus({ preventScroll: true }); }
@@ -1010,6 +1004,7 @@ function sheetBody(sh) {
     case 'sit': return sitSheet(sh);
     case 'join': return joinSheet(sh);
     case 'seat': return seatSheet(sh);
+    case 'foe': return foeSheet(sh);
     case 'invite2': return netInviteSheet();
     case 'getapp': return getAppSheet(sh);
     case 'inapp': return inAppSheet();
@@ -1021,17 +1016,15 @@ function sheetBody(sh) {
   }
   return '';
 }
-const skillKey = () => `<ul class="skey">${SKILL.map(([, n, d]) => `<li><b>${n}</b> ${d}</li>`).join('')}</ul>`;
+const replaces = () => ui.saved && ui.saved.state && ui.saved.state.phase !== 'over' ? '<p class="dim mid">This replaces the game you’ve saved.</p>' : '';
 function newGameSheet(sh) {
-  const m = sh.mode, warn = ui.saved && ui.saved.state && ui.saved.state.phase !== 'over' ? '<p class="dim mid">This replaces the game you’ve saved.</p>' : '';
-  if (!m) return sheetWrap('New game', `<div class="rows big">
+  if (!sh.mode) return sheetWrap('New game', `<div class="rows big">
     <button class="row ok" data-a="ngmode" data-id="solo">${A.ui('solo', 34)}<span class="rt"><b>Against the computer</b><small>You and up to three computer covens</small></span></button>
     ${net.desk ? `<button class="row ok" data-a="ngmode" data-id="online">${A.ui('phones', 34)}<span class="rt"><b>Friends, on their own phones</b><small>Send a link. No one signs in</small></span></button>` : APP && !db ? '' : `<button class="row${db ? ' ok' : ''}" data-a="ngmode" data-id="online" ${db ? '' : 'disabled'}>${A.ui('online', 34)}<span class="rt"><b>Friends online</b><small>${db ? 'You and up to three friends' : 'Sign in to Claude to play online'}</small></span></button>`}
     <button class="row ok" data-a="ngmode" data-id="local">${A.ui('local', 34)}<span class="rt"><b>Pass one phone round</b><small>Two to four players on this device</small></span></button>${net.desk ? `<button class="row ok" data-a="joinsheet">${A.ui('door', 34)}<span class="rt"><b>Join a friend’s table</b><small>Type the name from your invite</small></span></button>` : ''}</div>`);
-  const solo = m === 'solo', counts = solo ? [1, 2, 3] : [2, 3, 4], n = counts.indexOf(sh.n) >= 0 ? sh.n : (solo ? 3 : 2), cv = Number.isInteger(ui.myCoven) ? ui.myCoven : 0;
-  const foes = !solo ? '' : `<h4>${n === 1 ? 'How skilled is your rival?' : 'How skilled is each rival?'}</h4><div class="foes">${[0, 1, 2, 3, 4, 5].filter(c => c !== cv).slice(0, n).map((c, i) => `<div>${sealC(c, 34)}<b>${COVENS[c].n}</b>${skillSeg(rivals()[i], 'ngskill', `data-n="${i}"`)}</div>`).join('')}</div>${skillKey()}`;
-  return sheetWrap(solo ? 'Against the computer' : 'Pass one phone round', `<h4>${solo ? 'How many rivals?' : 'How many players?'}</h4><div class="seg">${counts.map(c => `<button class="${c === n ? 'sel' : ''}" data-a="ngn" data-id="${c}">${cap(word(c))}</button>`).join('')}</div>
-    <h4>${solo ? 'Choose your coven' : 'The first player’s coven'}</h4>${sigils(cv, 'ngcov')}${foes}${warn}<button class="plate" data-a="nggo">Begin</button>`, { back: 'ngback' });
+  const n = [2, 3, 4].indexOf(sh.n) >= 0 ? sh.n : 2, cv = Number.isInteger(ui.myCoven) ? ui.myCoven : 0;
+  return sheetWrap('Pass one phone round', `<h4>How many players?</h4><div class="seg">${[2, 3, 4].map(c => `<button class="${c === n ? 'sel' : ''}" data-a="ngn" data-id="${c}">${cap(word(c))}</button>`).join('')}</div>
+    <h4>The first player’s coven</h4>${sigils(cv, 'ngcov')}${replaces()}<button class="plate" data-a="nggo">Begin</button>`, { back: 'ngback' });
 }
 
 /* ---------- witches ---------- */
@@ -1305,6 +1298,71 @@ function netSeatsHtml() {
     return `<button class="seat${at}${back && ui.asked === i ? ' asked' : ''}${back && (p.bot || (Number.isInteger(ui.asked) && ui.asked !== i)) ? ' off' : ''}" data-k="s${esc(p.uid)}" ${tap ? `data-a="${tap}" data-id="${i}"` : 'disabled'}>${seal(i, 62)}<b style="--n:${nm.length}">${esc(nm)}</b><small>${p.bot ? 'Computer,<br>' + skillOf(p)[1] : p.uid === me ? cv + ' coven, you' : cv + ' coven'}</small></button>`;
   }).join('');
 }
+/* ---------- your rivals ----------
+   A game against the computer begins at the same round table. The nearest seat is yours, and a computer coven can sit in each of the
+   others: tap one to choose who. The phone remembers the table as you last laid it. */
+const myCoven = () => Number.isInteger(mind.c) && COVENS[mind.c] ? mind.c : 0;
+/* the other three seats, clockwise from your left. Each is null, or { c: which coven, k: how skilled } */
+function rivals() {
+  if (ui.rivals) return ui.rivals;
+  const kept = recall('hexed-rivals', []), was = i => Array.isArray(kept) ? kept[i] : undefined; ui.learn = typeof was(0) !== 'object';
+  const list = ui.rivals = [0, 1, 2].map(was).map(q => q === null ? null : q && typeof q === 'object' ? { c: q.c, k: q.k } : { k: q });      // before you could choose who came, only their skill was kept
+  list.forEach((q, i) => {
+    if (!q) return;
+    if (!COVENS[q.c] || q.c === myCoven() || list.some((r, j) => j < i && r && r.c === q.c)) q.c = anyOf(spare(list));
+    if (!SKILL.some(x => x[0] === q.k)) q.k = '';
+  });
+  return list;
+}
+/* the covens nobody at the table has */
+const spare = list => COVENS.map((x, c) => c).filter(c => c !== myCoven() && !list.some(q => q && q.c === c));
+const keepTable = () => { ui.learn = false; keepIt('hexed-rivals', rivals()); keepIt('hexed-me', mind); render(); };
+const anyOf = l => l[Math.floor(Math.random() * l.length)];
+/* the island you see on it is the one you'll play on */
+function layTable() { if (net.desk) stopFinding(); local.on = true; Object.assign(ui, { rivals: null, sheet: null, game2: null, zoom: null }); S = E.newGame({}); render(); }
+/* sit a coven at seat i, or yourself at -1. If it's already at the table, the two change places */
+function seatCoven(i, c) {
+  const list = rivals(), had = i < 0 ? myCoven() : list[i].c, other = list.findIndex(q => q && q.c === c);
+  if (c === had) return;
+  if (other >= 0) list[other].c = had; else if (c === myCoven()) mind.c = had;
+  if (i < 0) mind.c = c; else list[i].c = c;
+  keepTable();
+}
+const lit = k => SKILL.findIndex(x => x[0] === (k || '')) + 1;             // one candle, two, or three
+/* how the candles read, all together */
+function omens() {
+  const l = rivals().filter(Boolean).map(q => lit(q.k)), a = l.reduce((x, y) => x + y, 0) / l.length;
+  return !l.length ? '' : a === 1 ? 'a gentle night' : a < 2 ? 'an easy night' : a === 2 ? 'a fair fight' : a < 3 ? 'a hard night' : 'a merciless night';
+}
+/* each coven's seal is the same one wherever it sits, so when two change places you see them cross the table */
+function rivalSeatsHtml() {
+  const at = ui.sheet && ui.sheet.t === 'foe' ? ui.sheet.i : null, say = omens();
+  const seat = (i, c, name, sub) => [c, `<button class="seat p${i + 1}${at === i ? ' sel' : ''}" data-k="c${c}" data-out data-a="foe" data-id="${i}">${sealC(c, 62)}<b style="--n:${name.length}">${name}</b><small>${sub}</small></button>`];
+  const seats = [seat(-1, myCoven(), 'You', COVENS[myCoven()].n + ' coven')].concat(rivals().map((q, i) => q
+    ? seat(i, q.c, COVENS[q.c].n, `<span class="tapers">${A.seq(lit(q.k)).map(A.taper).join('')}</span>${skillOf({ skill: q.k })[1]}`)
+    : [6 + i, `<button class="seat empty p${i + 1}" data-k="e${i}" data-out data-a="foeadd" data-id="${i}" aria-label="An empty seat. Add a rival"><i>${A.ui('plus', 26, 1.5)}</i><b>Empty</b></button>`]));
+  return (say ? `<div class="tname omens" data-k="om" data-out><small>The omens say</small><b data-k="${say}" style="--len:${say.length}">${say}</b></div>` : '') + seats.sort((a, b) => a[0] - b[0]).map(x => x[1]).join('');
+}
+function rivalGatherHtml() {
+  const n = rivals().filter(Boolean).length;
+  return `<button class="plate" data-a="${n ? 'foego' : 'foeadd'}"${n ? '' : ' data-id="1"'}>${n ? 'Begin' : 'Add a rival'}</button>${replaces()}<nav class="links"><button data-a="foeany">Surprise me</button><button data-a="leaveview">Back to the start</button></nav>${ui.learn ? '<p class="whisper" data-k="learn">Tap a seal to change it</p>' : ''}`;
+}
+/* how skilled a computer coven is: a candle for each level, lit up to the one you choose */
+const candles = (now, a, attr) => `<div class="candles" role="group" aria-label="How skilled">${SKILL.map(([k, n], i) => `<button aria-pressed="${i === lit(now) - 1}" data-a="${a}" data-id="${k}" ${attr || ''}>${A.candle(i, i < lit(now))}<b>${n}</b></button>`).join('')}</div><p class="say2" aria-live="polite">${SKILL[lit(now) - 1][2]}</p>`;
+function foeSheet(sh) {
+  const i = sh.i, you = i < 0, q = you ? { c: myCoven() } : rivals()[i]; if (!q) return '';
+  return sheetWrap(you ? 'Your coven' : COVENS[q.c].n + ' coven', `${sigils(q.c, 'foec', '', c => !you && c === myCoven(), c => !you && c === myCoven() && 'You')}${you ? '' : candles(q.k, 'foek')}<div class="btns">${you ? '' : `<button class="frame" data-a="foeout" data-id="${i}">Leave it empty</button>`}<button class="plate" data-a="close">Done</button></div>`, { beside: 1, stay: 1 });
+}
+/* as the game begins, each coven's seal leaves the table for its place along the top. Call this first, and what it gives you once the game is drawn */
+function sealsUp(seats) {
+  const up = STILL ? [] : seats.map(q => document.querySelector(`.seat[data-k="c${q.c}"] .seal`)).filter(el => el && el.animate).map(el => { const a = el.getBoundingClientRect(), twin = el.cloneNode(true); el.style.visibility = 'hidden'; return [twin, a]; });
+  return () => up.forEach(([el, a], i) => {
+    const bar = $('covs'), to = bar.querySelector(`.cov[data-id="${i}"] .cs .seal`), b = to && to.getBoundingClientRect(), time = 950 + i * 70; if (!b || !b.width) return;
+    const there = `translate(${b.left - a.left}px,${b.top - bar.getBoundingClientRect().top + bar.offsetTop - a.top}px) scale(${b.width / a.width})`;      // the bar is still on its way down
+    el.setAttribute('class', 'rising'); Object.assign(el.style, { left: a.left + 'px', top: a.top + 'px', width: a.width + 'px', height: a.height + 'px' }); document.body.append(el);
+    el.animate({ transform: ['none', there] }, { duration: time, easing: 'cubic-bezier(.5,0,.2,1)', fill: 'forwards' }).onfinish = () => el.remove(); to.animate({ opacity: [0, 0] }, time);
+  });
+}
 const waitPlate = text => `<div class="plate wait" role="status"><span>${text}</span></div>`;
 const WALL = 'This network blocks it', wallTell = () => line.wall ? '<p class="tell" data-k="wall">Some Wi-Fi, often at work or in hotels, blocks shared tables. Try mobile data, or another Wi-Fi.</p>' : '';
 function netGatherHtml() {
@@ -1332,7 +1390,7 @@ function seatSheet(sh) {
   const p = S.players[sh.i]; if (!p) return '';
   const nm = p.bot ? PC[sh.i].n + ' coven' : names[p.uid] || 'A friend', cv = COVENS[covenOf(sh.i)].n;
   return sheetWrap(nm, `<div class="ph">${seal(sh.i, 74)}<div><p>${p.bot ? 'Played by the computer' : cv + ' coven'}${p.bot ? `<br><span class="mute">${skillOf(p)[1]}</span>` : `<br><span class="mute">${p.uid === net.host ? 'Opened this table' : awayNow(sh.i) ? 'Away just now' : 'Here now'}</span>`}</p></div></div>
-    ${!p.bot ? askDuck(nm) : amHost() ? `<h4>How skilled is it?</h4>${skillSeg(p.skill, 'skill', `data-i="${sh.i}"`)}${skillKey()}` : ''}
+    ${!p.bot ? askDuck(nm) : amHost() ? candles(p.skill, 'skill', `data-i="${sh.i}"`) : ''}
     ${amHost() ? `<button class="frame full" data-a="unseat" data-id="${sh.i}">${p.bot ? 'Take this coven out' : 'Ask ' + esc(nm) + ' to leave'}</button>` : ''}`);
 }
 
@@ -1726,6 +1784,7 @@ document.addEventListener('click', ev => {
   if (ui.dragged) { ui.dragged = false; if (ev.target.closest('#board')) { ev.preventDefault(); return; } }
   const box = ev.target.closest('#sheet,#lift'); if ((box && !box.classList.contains('open')) || ev.target.closest('.out')) return;   // it is already on its way out
   const el = ev.target.closest('[data-a]');
+  if (ui.sheet && ui.sheet.t === 'foe' && !box && !(el && el.classList.contains('seat'))) { shut(); return; }      // beside the table: another seat, or put it away
   if (el && !el.disabled) { act(el, ev); return; }
   if (ev.target.id === 'sheet' && sheetClosable()) { shut(); return; }
   if (shown === 'play' && ev.target.closest('#board')) {
@@ -1752,12 +1811,18 @@ function act(el, ev) {
     case 'menu': openSheet({ t: 'menu' }); break;
     case 'covens': openSheet({ t: 'covens', keep: true }); break;
     case 'begin': openSheet({ t: 'newgame' }); break;
-    case 'ngmode': if (id === 'online' && net.desk) openSheet({ t: 'sit', as: 'host', name: mind.name, keep: true }); else if (id === 'online') { shut(); newGame(); } else { sh.mode = id; sh.n = undefined; renderSheet(); } break;
+    case 'ngmode': if (id === 'solo') layTable(); else if (id === 'online' && net.desk) openSheet({ t: 'sit', as: 'host', name: mind.name, keep: true }); else if (id === 'online') { shut(); newGame(); } else { sh.mode = id; sh.n = undefined; renderSheet(); } break;
     case 'ngback': sh.mode = null; renderSheet(); break;
     case 'ngn': sh.n = +id; renderSheet(); break;
     case 'ngcov': ui.myCoven = +id; renderSheet(); break;
-    case 'ngskill': { const r = rivals().slice(); r[+el.dataset.n] = id; ui.rivals = r; keepIt('hexed-rivals', r); renderSheet(); break; }
-    case 'nggo': { const m = sh.mode, n = sh.n; ui.sheet = null; if (m === 'solo') startLocal(1, n || 3); else startLocal(n || 2); keepSaves(); break; }
+    case 'nggo': { const c = Number.isInteger(ui.myCoven) ? ui.myCoven : 0, order = [c].concat(COVENS.map((x, i) => i).filter(i => i !== c)); startLocal(order.slice(0, sh.n || 2).map(x => ({ c: x }))); keepSaves(); break; }
+    case 'foe': ui.sheet = { t: 'foe', i: +id, keep: true }; render(); break;
+    case 'foeadd': { const list = rivals(); list[+id] = { c: anyOf(spare(list)), k: (list.find(Boolean) || { k: '' }).k }; ui.sheet = { t: 'foe', i: +id, keep: true }; keepTable(); break; }
+    case 'foec': seatCoven(sh.i, +id); break;
+    case 'foek': rivals()[sh.i].k = id; keepTable(); break;
+    case 'foeout': rivals()[+id] = null; ui.sheet = null; keepTable(); break;
+    case 'foeany': { const list = rivals(), none = !list.some(Boolean), out = ui.rivals = [null, null, null]; list.forEach((q, i) => { if (q || none) out[i] = { c: anyOf(spare(out).filter(c => !q || c !== q.c)), k: q ? q.k : anyOf(SKILL)[0] }; }); keepTable(); break; }
+    case 'foego': { const seats = [{ c: myCoven() }].concat(rivals().filter(Boolean).map(q => ({ c: q.c, k: q.k, bot: true }))), land = sealsUp(seats); startLocal(seats, S); land(); keepSaves(); break; }
     case 'contlocal': { const sv = ui.saved; if (!sv || !sv.state) break; if (net.desk) stopFinding(); if (unsub) { unsub(); unsub = null; } ref = null; local.on = true; ui.game = null; ui.game2 = null; ui.zoom = null; ui.pick = null; ui.sheet = null; S = JSON.parse(JSON.stringify(sv.state)); onState(); break; }
     case 'discard': if (el.dataset.sure) { dropSaved(); ui.last = null; render(); } else { el.dataset.sure = '1'; el.textContent = 'Tap again'; } break;
     case 'getapp': if (Phone.ask) Phone.install(); else openSheet({ t: 'getapp', keep: true }); break;

@@ -4,7 +4,7 @@
 
 **Play it:** https://mwalton85.github.io/hexed/
 
-Play against the computer, with friends on their own phones, or pass one phone round. Each computer coven can be an Apprentice, a Practitioner or a Priestess, from gentlest to fiercest. Once it's on your Home Screen, everything but friends' tables works with no signal.
+Play against the computer, with friends on their own phones, or pass one phone round. Against the computer, you choose which covens you face. Each can be an Apprentice, a Practitioner or a Priestess, from gentlest to fiercest. Once it's on your Home Screen, everything but friends' tables works with no signal.
 
 ## Put it on your phone
 
