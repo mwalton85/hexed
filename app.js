@@ -82,6 +82,11 @@ const icon = A.icon, seal = (i, px, cls) => A.seal(covenOf(i), PC[i].c, px, cls)
 const signSvg = (t, px, c) => `<svg class="sg" viewBox="-10 -10 20 20" width="${px}" height="${px}" aria-hidden="true">${A.sign(t, 0, 0, 9, c || LEAF)}</svg>`;
 const goodsTxt = c => sortK(Object.keys(c).filter(k => c[k])).map(k => `<span class="cc">${icon(k, 20)}${c[k]} ${c[k] === 1 ? ONE[k] : NAME[k]}</span>`).join(' ');
 
+/* how well a computer coven plays: what bot.js calls it, what we call it, and what to expect */
+const SKILL = [['easy', 'Apprentice', 'Still learning, and misses a lot'], ['', 'Practitioner', 'Knows the craft, and plays it steadily'], ['hard', 'Priestess', 'Plans whole turns ahead, and strikes bargains']];
+const skillOf = p => SKILL.find(x => x[0] === (p.skill || '')) || SKILL[1];
+const skillSeg = (now, a, attr) => `<div class="seg skill" role="group">${SKILL.map(([k, n]) => `<button class="${k === (now || '') ? 'sel' : ''}" aria-pressed="${k === (now || '')}" data-a="${a}" data-id="${k}" ${attr || ''}>${n}</button>`).join('')}</div>`;
+
 /* ---------- the state of the page ---------- */
 let S = null, db = null, user = null, me = 'local', ref = null, unsub = null, games = [], names = {}, busy = false, listUnsub = null;
 const ui = { pick: null, sheet: null, view: null, sel: {}, sig: '', seen: {}, events: [], reveals: [] };
@@ -112,7 +117,7 @@ function viewSeat() {
 function plabel(i) {
   const p = S.players[i]; if (!p) return 'Someone';
   if (person(i)) return person(i) + ', ' + COVENS[covenOf(i)].n + ' coven';
-  if (p.bot) return PC[i].n + ' coven · computer';
+  if (p.bot) return PC[i].n + ' coven · computer, ' + skillOf(p)[1];
   const same = S.players.filter(q => q.uid === p.uid).length > 1;
   const nmx = local.on ? '' : (names[p.uid] || '');
   return PC[i].n + ' coven' + (nmx ? ' · ' + nmx : '') + (same && !local.on ? ' (' + (i + 1) + ')' : '');
@@ -208,15 +213,19 @@ function scheduleBots() {
   const humans = S.players.map((p, i) => p.bot ? -1 : i).filter(i => i >= 0), mine = mySeats();
   if (!mine.length) return;
   if (local.on && ui.reveals.length) return;                       // wait while you read the card you drew
-  if (!Bot.next(S)) return;
+  const job = botJob(); if (!job) return;
   const rank = local.on ? 0 : Math.max(0, humans.indexOf(mine[0]));
   const pace = S.phase === 'setup' ? 500 : ui.breach ? 3200 : 900;
-  botTimer = setTimeout(runBot, pace + rank * 1200);
+  botTimer = setTimeout(runBot, (job.wait || pace) + rank * 1200);       // an offer it made you waits for your answer
 }
+/* the best of them think hard, so they needn't think the same thing twice */
+const thought = { s: null, job: null };
+function botJob() { if (thought.s !== S) { thought.job = Bot.next(S); thought.s = S; } return thought.job; }
 async function runBot() {
   if (busy) { botTimer = setTimeout(runBot, 300); return; }
   if (!S) return;
-  const v = S.v || 0, job = Bot.next(S); if (!job) return;
+  const v = S.v || 0, job = botJob(); if (!job) return;
+  if (job.wait && ui.sheet && ui.sheet.t === 'counter') { botTimer = setTimeout(runBot, 5000); return; }      // you're still naming your price
   let ok = false;
   if (botFails >= 2 && botFailV === v) {
     const t = S.turn, f = S.phase === 'play' && t.p === job.seat && !E.activePending(S).length ? { type: t.rolled ? 'endTurn' : 'roll' } : null;
@@ -320,11 +329,13 @@ async function newGame() {
   try { await db.doc('games/' + id).set({ created: Date.now(), owner: me, state: s, updated: Date.now() }); openGame(id); }
   catch (e) { toast(e.code === 'invalid_argument' ? 'You can view this page but not start games' : 'Could not create the game'); }
 }
+/* the skills you last chose for the computer covens, first rival first */
+function rivals() { if (!ui.rivals) { const r = recall('hexed-rivals', []); ui.rivals = [0, 1, 2].map(i => Array.isArray(r) && SKILL.some(x => x[0] === r[i]) ? r[i] : ''); } return ui.rivals; }
 function startLocal(n, bots) {
   if (net.desk) stopFinding();
   local.on = true; let s = E.newGame({});
   for (let i = 0; i < n; i++) s = E.act(s, 0, { type: 'join', uid: 'local' + i });
-  for (let i = 0; i < (bots || 0); i++) s = E.act(s, 0, { type: 'join', uid: 'bot' + i, bot: true });
+  for (let i = 0; i < (bots || 0); i++) s = E.act(s, 0, { type: 'join', uid: 'bot' + i, bot: true, skill: rivals()[i] });
   if (Number.isInteger(ui.myCoven)) {
     const rest = [0, 1, 2, 3, 4, 5].filter(c => c !== ui.myCoven);
     s.players.forEach((p, i) => { p.c = i === 0 ? ui.myCoven : rest[i - 1]; });
@@ -857,7 +868,7 @@ function seatsHtml() {
   return [0, 1, 2, 3].map(i => {
     const p = S.players[i];
     if (!p) return `<div class="seat empty" data-k="e${i}"><i></i><b>Empty</b>${i === n && mine.length ? '<button class="quiet" data-a="join">Take this seat too</button>' : `<small>${i === n ? 'Waiting for a friend' : ''}</small>`}</div>`;
-    const who = p.bot ? 'Computer' : (names[p.uid] || (p.uid === me ? 'You' : 'A friend')) + (!p.bot && p.uid === me && names[p.uid] ? ' (you)' : '');
+    const who = p.bot ? 'Computer, ' + skillOf(p)[1] : (names[p.uid] || (p.uid === me ? 'You' : 'A friend')) + (!p.bot && p.uid === me && names[p.uid] ? ' (you)' : '');
     const mark = mine.length > 1 && mine.indexOf(i) >= 0;
     return `<div class="seat${mark && pickSeat() === i ? ' sel' : ''}" data-k="s${i}${covenOf(i)}">${mark ? `<button class="bare" data-a="pickseat" data-id="${i}" aria-label="Choose the coven for this seat">${seal(i, 58)}</button>` : seal(i, 58)}<b>${esc(PC[i].n)}</b><small>${esc(who)}</small>${p.uid === me || (p.bot && mine.length) ? `<button class="quiet" data-a="leaveseat" data-id="${i}">${p.bot ? 'Remove' : 'Leave'}</button>` : ''}</div>`;
   }).join('');
@@ -1010,6 +1021,7 @@ function sheetBody(sh) {
   }
   return '';
 }
+const skillKey = () => `<ul class="skey">${SKILL.map(([, n, d]) => `<li><b>${n}</b> ${d}</li>`).join('')}</ul>`;
 function newGameSheet(sh) {
   const m = sh.mode, warn = ui.saved && ui.saved.state && ui.saved.state.phase !== 'over' ? '<p class="dim mid">This replaces the game you’ve saved.</p>' : '';
   if (!m) return sheetWrap('New game', `<div class="rows big">
@@ -1017,8 +1029,9 @@ function newGameSheet(sh) {
     ${net.desk ? `<button class="row ok" data-a="ngmode" data-id="online">${A.ui('phones', 34)}<span class="rt"><b>Friends, on their own phones</b><small>Send a link. No one signs in</small></span></button>` : APP && !db ? '' : `<button class="row${db ? ' ok' : ''}" data-a="ngmode" data-id="online" ${db ? '' : 'disabled'}>${A.ui('online', 34)}<span class="rt"><b>Friends online</b><small>${db ? 'You and up to three friends' : 'Sign in to Claude to play online'}</small></span></button>`}
     <button class="row ok" data-a="ngmode" data-id="local">${A.ui('local', 34)}<span class="rt"><b>Pass one phone round</b><small>Two to four players on this device</small></span></button>${net.desk ? `<button class="row ok" data-a="joinsheet">${A.ui('door', 34)}<span class="rt"><b>Join a friend’s table</b><small>Type the name from your invite</small></span></button>` : ''}</div>`);
   const solo = m === 'solo', counts = solo ? [1, 2, 3] : [2, 3, 4], n = counts.indexOf(sh.n) >= 0 ? sh.n : (solo ? 3 : 2), cv = Number.isInteger(ui.myCoven) ? ui.myCoven : 0;
+  const foes = !solo ? '' : `<h4>${n === 1 ? 'How skilled is your rival?' : 'How skilled is each rival?'}</h4><div class="foes">${[0, 1, 2, 3, 4, 5].filter(c => c !== cv).slice(0, n).map((c, i) => `<div>${sealC(c, 34)}<b>${COVENS[c].n}</b>${skillSeg(rivals()[i], 'ngskill', `data-n="${i}"`)}</div>`).join('')}</div>${skillKey()}`;
   return sheetWrap(solo ? 'Against the computer' : 'Pass one phone round', `<h4>${solo ? 'How many rivals?' : 'How many players?'}</h4><div class="seg">${counts.map(c => `<button class="${c === n ? 'sel' : ''}" data-a="ngn" data-id="${c}">${cap(word(c))}</button>`).join('')}</div>
-    <h4>${solo ? 'Choose your coven' : 'The first player’s coven'}</h4>${sigils(cv, 'ngcov')}${warn}<button class="plate" data-a="nggo">Begin</button>`, { back: 'ngback' });
+    <h4>${solo ? 'Choose your coven' : 'The first player’s coven'}</h4>${sigils(cv, 'ngcov')}${foes}${warn}<button class="plate" data-a="nggo">Begin</button>`, { back: 'ngback' });
 }
 
 /* ---------- witches ---------- */
@@ -1049,7 +1062,7 @@ function playerSheet(i) {
   const add = (n, txt) => { if (n) got.push([n, txt]); };
   add(own('s'), own('s') === 1 ? 'One cottage' : cap(word(own('s'))) + ' cottages'); add(own('c') * 2, own('c') === 1 ? 'One tower' : cap(word(own('c'))) + ' towers');
   seats.forEach(t => add(2, TR[t].n + ' Coven Seat')); if (S.longest === i) add(2, 'Longest Crooked Path');
-  if (S.merchant && S.merchant.o === i) add(1, 'The Peddler'); add(p.vp.defender, 'Keeper of the Seals'); add(p.vp.printer, 'High Priestess'); add(p.vp.constitution, 'Justice');
+  if (S.merchant && S.merchant.o === i) add(1, 'The Peddler'); add(p.vp.defender, 'Keeper of the Seals'); add(p.vp.printer, 'High Priestess, a tarot'); add(p.vp.constitution, 'Justice, a tarot');
   const ks = Object.values(S.knights).filter(k => k.o === i && k.v !== null).sort((x, y) => y.l - x.l), who = person(i) ? COVENS[covenOf(i)].n + ' coven' : soloSeat(i) ? 'You' : plabel(i).replace(PC[i].n + ' coven', '').replace(/^ · /, '');
   return sheetWrap(person(i) || PC[i].n + ' coven', `<div class="ph">${seal(i, 74)}<div><span class="n big">${E.vp(S, i)}</span><p>of thirteen${who ? `<br><span class="mute">${esc(cap(who))}</span>` : ''}</p></div></div>
     <table class="tally">${got.map(([n, x]) => `<tr><td>${esc(x)}</td><td class="n">${n}</td></tr>`).join('') || '<tr><td class="mute">No points yet</td><td></td></tr>'}</table>
@@ -1289,7 +1302,7 @@ function netSeatsHtml() {
     if (!p) return back ? '' : `<button class="seat empty${at}" data-k="e${i}" data-a="${mine ? 'invite' : 'join'}" aria-label="${mine ? 'An empty seat. Invite a friend' : 'An empty seat. Sit here'}"><i>${A.ui('plus', 26, 1.5)}</i><b>${!mine && i === near ? 'Sit here' : 'Empty'}</b></button>`;
     const nm = p.bot ? PC[i].n : names[p.uid] || 'A friend', cv = COVENS[covenOf(i)].n;
     const tap = back ? (p.bot || (ui.asked !== undefined && ui.asked !== null) ? '' : 'askback') : mine ? (p.uid === me ? 'editseat' : 'seat') : '';
-    return `<button class="seat${at}${back && ui.asked === i ? ' asked' : ''}${back && (p.bot || (Number.isInteger(ui.asked) && ui.asked !== i)) ? ' off' : ''}" data-k="s${esc(p.uid)}" ${tap ? `data-a="${tap}" data-id="${i}"` : 'disabled'}>${seal(i, 62)}<b style="--n:${nm.length}">${esc(nm)}</b><small>${p.bot ? 'Computer' : p.uid === me ? cv + ' coven, you' : cv + ' coven'}</small></button>`;
+    return `<button class="seat${at}${back && ui.asked === i ? ' asked' : ''}${back && (p.bot || (Number.isInteger(ui.asked) && ui.asked !== i)) ? ' off' : ''}" data-k="s${esc(p.uid)}" ${tap ? `data-a="${tap}" data-id="${i}"` : 'disabled'}>${seal(i, 62)}<b style="--n:${nm.length}">${esc(nm)}</b><small>${p.bot ? 'Computer,<br>' + skillOf(p)[1] : p.uid === me ? cv + ' coven, you' : cv + ' coven'}</small></button>`;
   }).join('');
 }
 const waitPlate = text => `<div class="plate wait" role="status"><span>${text}</span></div>`;
@@ -1318,8 +1331,8 @@ const askDuck = nm => `<p class="say2 left">${amHost() ? `Not sure it’s really
 function seatSheet(sh) {
   const p = S.players[sh.i]; if (!p) return '';
   const nm = p.bot ? PC[sh.i].n + ' coven' : names[p.uid] || 'A friend', cv = COVENS[covenOf(sh.i)].n;
-  return sheetWrap(nm, `<div class="ph">${seal(sh.i, 74)}<div><p>${p.bot ? 'Played by the computer' : cv + ' coven'}${p.bot ? '' : `<br><span class="mute">${p.uid === net.host ? 'Opened this table' : awayNow(sh.i) ? 'Away just now' : 'Here now'}</span>`}</p></div></div>
-    ${p.bot ? '' : askDuck(nm)}
+  return sheetWrap(nm, `<div class="ph">${seal(sh.i, 74)}<div><p>${p.bot ? 'Played by the computer' : cv + ' coven'}${p.bot ? `<br><span class="mute">${skillOf(p)[1]}</span>` : `<br><span class="mute">${p.uid === net.host ? 'Opened this table' : awayNow(sh.i) ? 'Away just now' : 'Here now'}</span>`}</p></div></div>
+    ${!p.bot ? askDuck(nm) : amHost() ? `<h4>How skilled is it?</h4>${skillSeg(p.skill, 'skill', `data-i="${sh.i}"`)}${skillKey()}` : ''}
     ${amHost() ? `<button class="frame full" data-a="unseat" data-id="${sh.i}">${p.bot ? 'Take this coven out' : 'Ask ' + esc(nm) + ' to leave'}</button>` : ''}`);
 }
 
@@ -1385,6 +1398,8 @@ function netAct(el) {
     case 'copyinv2': copyText(inviteText2(), 'Invite copied'); return true;
     case 'editseat': openSheet({ t: 'sit', as: 'edit', name: names[me], c: covenOf(+id), keep: true }); return true;
     case 'seat': openSheet({ t: 'seat', i: +id, keep: true }); return true;
+    case 'skill': { const i = +el.dataset.i; send({ type: 'skill', uid: S.players[i].uid, skill: id }, i); return true; }
+    case 'addbot': { if (!net.on) return false; const i = S.players.length; send({ type: 'join', bot: true }, 0).then(ok => { if (ok && net.on && S.phase === 'lobby' && !ui.sheet && S.players[i] && S.players[i].bot) openSheet({ t: 'seat', i, keep: true }); }); return true; }
     case 'unseat': ui.sheet = null; render(); D.unseat(+id); return true;
     case 'askback': ui.asked = +id; render(); D.askBack(+id).then(r => { if (!r) { ui.asked = null; render(); } }); return true;
     case 'askno': ui.asked = null; render(); D.unask(); return true;
@@ -1553,7 +1568,7 @@ if (DESK) net.desk = {
     if (!await ask({ t: 'out', uid: p.uid })) return; if (own) Desk.drop(s); else if (!p.bot) toast(nm + ' has left the table');
   },
   async act(a) {
-    const o = S.offer, m = a.type === 'start' ? { t: 'start' } : a.type === 'join' ? { t: 'bot' } : { t: 'do', a };
+    const o = S.offer, m = a.type === 'start' ? { t: 'start' } : a.type === 'join' ? { t: 'bot' } : a.type === 'skill' ? { t: 'skill', uid: a.uid, skill: a.skill } : { t: 'do', a };
     if (o && /^(accept|decline|counter)/.test(a.type)) { a = Object.assign({ offer: o.id }, a); if (a.type === 'acceptCounter' && o.resp[a.q]) a.want = o.resp[a.q].want; m.a = a; }
     return !!await ask(m);
   },
@@ -1741,6 +1756,7 @@ function act(el, ev) {
     case 'ngback': sh.mode = null; renderSheet(); break;
     case 'ngn': sh.n = +id; renderSheet(); break;
     case 'ngcov': ui.myCoven = +id; renderSheet(); break;
+    case 'ngskill': { const r = rivals().slice(); r[+el.dataset.n] = id; ui.rivals = r; keepIt('hexed-rivals', r); renderSheet(); break; }
     case 'nggo': { const m = sh.mode, n = sh.n; ui.sheet = null; if (m === 'solo') startLocal(1, n || 3); else startLocal(n || 2); keepSaves(); break; }
     case 'contlocal': { const sv = ui.saved; if (!sv || !sv.state) break; if (net.desk) stopFinding(); if (unsub) { unsub(); unsub = null; } ref = null; local.on = true; ui.game = null; ui.game2 = null; ui.zoom = null; ui.pick = null; ui.sheet = null; S = JSON.parse(JSON.stringify(sv.state)); onState(); break; }
     case 'discard': if (el.dataset.sure) { dropSaved(); ui.last = null; render(); } else { el.dataset.sure = '1'; el.textContent = 'Tap again'; } break;

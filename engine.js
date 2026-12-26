@@ -24,6 +24,7 @@ const VP_CARDS = { printer: 1, constitution: 1 };
 const WIN = 13;
 const LIMIT = { settlement: 5, city: 4, road: 15, wall: 3, knight: 2 };
 const MAX_PROG = 4;
+const SKILLS = ['easy', 'hard'];                                         // a computer coven with neither plays in between
 const COVEN_ORDER = [0, 1, 2, 3, 4, 5];
 
 /* ---------- geometry (fixed 19-hex island) ---------- */
@@ -356,6 +357,11 @@ function act(state, seat, a, rand) {
     if (s.players.some((q, i) => i !== seat && q.c === c)) err('Another player has that coven');
     s.players[seat].c = c; return s;
   }
+  if (a.type === 'skill') {
+    if (s.phase !== 'lobby') err('The game has started');
+    const q = s.players[seat]; if (!q || !q.bot) err('Choose a computer coven');
+    if (SKILLS.indexOf(a.skill) >= 0) q.skill = a.skill; else delete q.skill; return s;
+  }
   if (s.phase === 'lobby') err('Not started');
   if (s.phase === 'setup') return setupAct(s, seat, a, rand);
   if (a.type === 'resolve') { resolve(s, seat, a, rand); advance(s, rand); after(s); return s; }
@@ -384,7 +390,7 @@ function after(s) {
 function join(s, a) {
   if (s.phase !== 'lobby') err('Game already started');
   if (s.players.length >= 4) err('All four seats are taken');
-  const pl = newPlayer(a.uid); if (a.bot) pl.bot = true;
+  const pl = newPlayer(a.uid); if (a.bot) { pl.bot = true; if (SKILLS.indexOf(a.skill) >= 0) pl.skill = a.skill; }
   const taken = s.players.map(q => q.c);
   pl.c = COVEN_ORDER.find(c => taken.indexOf(c) < 0);
   s.players.push(pl); return s;
@@ -550,6 +556,7 @@ function main(s, p, a, rand) {
       if (!hasC(pl.hand, g)) err('You do not have those cards');
       const to = a.to === undefined || a.to === null ? -1 : a.to;
       if (to !== -1 && (to === p || !s.players[to])) err('Choose another coven');
+      t.offers = (t.offers || 0) + 1;
       s.offer = { id: ++s.pseq, from: p, give: g, get: w, to, open: !cnt(g), resp: {} };
       log(s, '@' + p + (cnt(g) ? ' offers a trade' : ' asks what the covens want for ' + descC(w)) + (to >= 0 ? ' to @' + to : ''));
       break;

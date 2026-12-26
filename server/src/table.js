@@ -101,17 +101,17 @@ export class Table extends DurableObject {
       if (this.here(uid)) p.told = w.m;                                 // they can see for themselves
       else if (p.told !== w.m && p.subs.length) due.push(p.w.at + NUDGE);
     }
-    if (!this.job()) t.botAt = null; else if (!t.botAt) t.botAt = now + (s.phase === 'setup' ? SETUP : PACE);
+    if (!Bot.due(this.manned())) t.botAt = null; else if (!t.botAt) { const j = this.job(); t.botAt = now + (j && j.wait || (s.phase === 'setup' ? SETUP : PACE)); }      // an offer it made waits for an answer
     if (t.botAt) due.push(t.botAt);
     const next = Math.min(...due);
     if (next !== t.alarm) { t.alarm = next; this.ctx.storage.setAlarm(Math.max(next, now)); }
     this.ctx.storage.put('table', t);
   }
   /* what a computer coven does next, or the computer standing in for someone who has gone */
-  job() {
-    const t = this.t, s = t.state; if (s.phase === 'lobby' || s.phase === 'over') return null;
-    const stands = s.players.some(p => !p.bot && t.people[p.uid].stand);
-    return Bot.next(stands ? Object.assign({}, s, { players: s.players.map(p => !p.bot && t.people[p.uid].stand ? Object.assign({}, p, { bot: true }) : p) }) : s);
+  job() { return Bot.next(this.manned()); }
+  manned() {
+    const t = this.t, s = t.state, stands = s.players.some(p => !p.bot && t.people[p.uid].stand);
+    return stands ? Object.assign({}, s, { players: s.players.map(p => !p.bot && t.people[p.uid].stand ? Object.assign({}, p, { bot: true }) : p) }) : s;
   }
   move(seat, a) {
     const t = this.t, was = t.state, n = E.act(was, seat, a, rnd);
@@ -130,7 +130,7 @@ export class Table extends DurableObject {
     if (now >= Math.ceil((t.used + (KEEP[t.state.phase] || KEEP.play)) / DAY) * DAY) { await this.clear(); return; }
     let moved = false;
     if (t.botAt && now >= t.botAt - 30) {
-      let n = 0; do { if (!this.botMove()) { if (!n) t.stuck = (t.stuck || 0) + 1; break; } moved = true; t.stuck = 0; } while (++n < 400 && this.job() && !Object.keys(t.people).some(uid => this.here(uid)));   // no one watching: no need to wait
+      let n = 0; do { if (!this.botMove()) { if (!n) t.stuck = (t.stuck || 0) + 1; break; } moved = true; t.stuck = 0; } while (++n < 400 && Bot.due(this.manned()) && !Object.keys(t.people).some(uid => this.here(uid)));   // no one watching: no need to wait
       if (t.stuck > 5) t.botAt = now + DAY; else if (!moved) t.botAt = now + 2000;
     }
     const send = [];
@@ -219,7 +219,12 @@ export class Table extends DurableObject {
       }
       case 'bot': {
         seated(); lobby(); if (!host) no('Only whoever opened the table can do that');
-        const n = E.act(s, 0, { type: 'join', uid: 'bot-' + rid(4), bot: true }); n.v = (s.v || 0) + 1; t.state = n; ok(); break;
+        const n = E.act(s, 0, { type: 'join', uid: 'bot-' + rid(4), bot: true, skill: m.skill }); n.v = (s.v || 0) + 1; t.state = n; ok(); break;
+      }
+      case 'skill': {
+        seated(); lobby(); if (!host) no('Only whoever opened the table can do that');
+        const j = this.seat(m.uid); if (j < 0) { ok(); return; }
+        const n = E.act(s, j, { type: 'skill', skill: m.skill }); n.v = (s.v || 0) + 1; t.state = n; ok(); break;
       }
       case 'start': {
         seated(); if (!host) no('Only whoever opened the table can begin'); const n = E.act(s, i, { type: 'start' }, rnd); n.v = (s.v || 0) + 1; t.state = n; t.botAt = null; ok(); break;
@@ -229,7 +234,7 @@ export class Table extends DurableObject {
       }
       case 'again': {
         seated(); if (s.phase !== 'over') no('This game isn’t over yet');
-        let n = E.newGame({ rand: rnd }); s.players.forEach((p, j) => { n = E.act(n, 0, { type: 'join', uid: p.uid, bot: p.bot }); n.players[j].c = p.c; });
+        let n = E.newGame({ rand: rnd }); s.players.forEach((p, j) => { n = E.act(n, 0, { type: 'join', uid: p.uid, bot: p.bot, skill: p.skill }); n.players[j].c = p.c; });
         n.v = (s.v || 0) + 1; t.state = n; t.host = a.uid; t.botAt = null; for (const uid in t.people) { const p = t.people[uid]; delete p.stand; delete p.told; delete p.w; }
         ok(); break;
       }
