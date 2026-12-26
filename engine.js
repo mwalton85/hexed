@@ -750,6 +750,7 @@ function isOpenRoad(s, e) {
   const o = s.roads[e], ed = G.edges[e];
   return [ed.a, ed.b].some(v => {
     const b = s.buildings[v]; if (b && b.o === o) return false;
+    const k = knightAt(s, v); if (k && s.knights[k].o === o) return false;
     return !G.verts[v].edges.some(x => x !== e && s.roads[x] === o);
   });
 }
