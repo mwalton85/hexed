@@ -29,6 +29,23 @@ const bye = (ws, code, why) => { try { ws.close(code, why); } catch (e) { try { 
 const no = m => { throw new Error(m); };
 const andList = l => l.length < 2 ? l.join('') : l.slice(0, -1).join(', ') + ' and ' + l[l.length - 1];
 
+/* ---------- places round the table ----------
+   There are four, clockwise from whoever opened it, and a seat keeps its place. So a friend sits down where room was left for them,
+   and play goes round the way everyone is sitting. */
+const below = (v, n) => Number.isInteger(v) && v >= 0 && v < n;
+const placed = s => { const n = structuredClone(s); n.players.forEach((p, i) => { if (!below(p.at, 4)) p.at = i; }); return n; };
+/* a coven for a seat. If a computer has it, the two change places. A person keeps theirs */
+function dress(s, p, c) {
+  if (!below(c, 6) || c === p.c) return true; const q = s.players.find(x => x.c === c);
+  if (q && !q.bot) return false; if (q) q.c = p.c; p.c = c; return true;
+}
+/* someone new sits down, where they'd like and as the coven they'd like, if they can */
+function join(s, who, m) {
+  const n = E.act(placed(s), 0, Object.assign({ type: 'join' }, who)), p = n.players[n.players.length - 1], free = [0, 1, 2, 3].filter(k => !n.players.some(q => q.at === k));
+  p.at = free.indexOf(m.at) >= 0 ? m.at : free[0]; dress(n, p, m.c); return n;
+}
+const bot = (s, m) => join(s, { uid: 'bot-' + rid(4), bot: true, skill: m.skill }, m);
+
 export class Table extends DurableObject {
   constructor(ctx, env) {
     super(ctx, env);
@@ -50,11 +67,12 @@ export class Table extends DurableObject {
     const m = await req.json(); await this.load();
     if (path === '/open') {
       if (this.t) return Response.json({ taken: true });
-      const uid = rid(6); let s = E.act(E.newGame({ rand: rnd }), 0, { type: 'join', uid });
-      s.v = 1; s.players[0].c = Number.isInteger(m.c) && m.c >= 0 && m.c < 6 ? m.c : 0;
+      const uid = rid(6); let s = join(E.newGame({ rand: rnd }), { uid }, { c: m.c, at: 0 });
+      for (const b of m.bots || []) if (b && typeof b === 'object') s = bot(s, b);      // the computers already at the table come along
+      s.v = 1;
       this.t = { id: rid(6), code: m.code, slug: m.slug, host: uid, used: Date.now(), people: { [uid]: { name: m.n, keys: [m.h], subs: [] } }, asks: [], state: s, botAt: null, alarm: null };
       this.settle();
-      return Response.json({ code: m.code, id: this.t.id, uid });
+      return Response.json({ code: m.code, id: this.t.id, uid, v: this.view({ uid }) });
     }
     if (path === '/look') {
       if (!this.t || (m.id && m.id !== this.t.id)) return Response.json({ gone: true });
@@ -199,14 +217,12 @@ export class Table extends DurableObject {
         lobby(); if (i >= 0) no('You already have a seat'); if (s.players.length >= 4) no('All four seats are taken');
         const name = cleanName(m.name); if (!name) no('Type a name first');
         this.unique(name);
-        const uid = rid(6); let n = E.act(s, 0, { type: 'join', uid });
-        if (Number.isInteger(m.c) && m.c >= 0 && m.c < 6 && !s.players.some(p => p.c === m.c)) n.players[n.players.length - 1].c = m.c;
-        n.v = (s.v || 0) + 1; t.state = n; t.people[uid] = { name, keys: [key.h], subs: [] }; note(ws, { uid, ask: null });
+        const uid = rid(6), n = join(s, { uid }, m); n.v = (s.v || 0) + 1; t.state = n; t.people[uid] = { name, keys: [key.h], subs: [] }; note(ws, { uid, ask: null });
         say(ws, { t: 'key', n: m.n, uid, k: key.k }); break;
       }
       case 'me': {
         seated(); lobby(); const name = cleanName(m.name); if (!name) no('Type a name first');
-        this.unique(name, a.uid); const n = E.act(s, i, { type: 'coven', c: m.c });
+        this.unique(name, a.uid); const n = placed(s); if (!below(m.c, 6)) no('Unknown coven'); if (!dress(n, n.players[i], m.c)) no('Another player has that coven');
         n.v = (s.v || 0) + 1; t.state = n; mine.name = name; ok(); break;
       }
       case 'out': {
@@ -219,22 +235,23 @@ export class Table extends DurableObject {
       }
       case 'bot': {
         seated(); lobby(); if (!host) no('Only whoever opened the table can do that');
-        const n = E.act(s, 0, { type: 'join', uid: 'bot-' + rid(4), bot: true, skill: m.skill }); n.v = (s.v || 0) + 1; t.state = n; ok(); break;
+        const n = bot(s, m); n.v = (s.v || 0) + 1; t.state = n; ok(); break;
       }
       case 'skill': {
         seated(); lobby(); if (!host) no('Only whoever opened the table can do that');
         const j = this.seat(m.uid); if (j < 0) { ok(); return; }
-        const n = E.act(s, j, { type: 'skill', skill: m.skill }); n.v = (s.v || 0) + 1; t.state = n; ok(); break;
+        const n = E.act(placed(s), j, { type: 'skill', skill: m.skill }); if (!dress(n, n.players[j], m.c)) no('Another player has that coven'); n.v = (s.v || 0) + 1; t.state = n; ok(); break;
       }
       case 'start': {
-        seated(); if (!host) no('Only whoever opened the table can begin'); const n = E.act(s, i, { type: 'start' }, rnd); n.v = (s.v || 0) + 1; t.state = n; t.botAt = null; ok(); break;
+        seated(); if (!host) no('Only whoever opened the table can begin'); lobby();
+        const o = placed(s); o.players.sort((p, q) => p.at - q.at); const n = E.act(o, 0, { type: 'start' }, rnd); n.v = (s.v || 0) + 1; t.state = n; t.botAt = null; ok(); break;
       }
       case 'do': {
         seated(); this.back(mine); this.move(i, tidy(m.a)); ok(); break;
       }
       case 'again': {
         seated(); if (s.phase !== 'over') no('This game isn’t over yet');
-        let n = E.newGame({ rand: rnd }); s.players.forEach((p, j) => { n = E.act(n, 0, { type: 'join', uid: p.uid, bot: p.bot, skill: p.skill }); n.players[j].c = p.c; });
+        let n = E.newGame({ rand: rnd }); s.players.forEach((p, j) => { n = E.act(n, 0, { type: 'join', uid: p.uid, bot: p.bot, skill: p.skill }); n.players[j].c = p.c; n.players[j].at = p.at; });
         n.v = (s.v || 0) + 1; t.state = n; t.host = a.uid; t.botAt = null; for (const uid in t.people) { const p = t.people[uid]; delete p.stand; delete p.told; delete p.w; }
         ok(); break;
       }

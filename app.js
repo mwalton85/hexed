@@ -107,11 +107,12 @@ function acting() {
   if (S.phase === 'play' && mine.indexOf(S.turn.p) >= 0) return S.turn.p;
   return null;
 }
+/* whose hand is on show: whoever has something to do, or else whoever on this phone went last, since they're still holding it */
 function viewSeat() {
   const a = acting(); if (a !== null) return a;
-  const m = mySeats(); if (ui.view !== null && m.indexOf(ui.view) >= 0) return ui.view;
-  if (S && S.phase === 'play' && m.indexOf(S.turn.p) >= 0) return S.turn.p;
-  return m.length ? m[0] : null;
+  const m = mySeats(); if (m.indexOf(ui.view) >= 0) return ui.view; if (m.length < 2) return m.length ? m[0] : null;
+  const n = S.players.length, been = S.phase === 'setup' ? S.setup.order.slice(0, S.setup.i).reverse() : A.seq(n).map(k => (S.turn.p - k + n) % n), last = been.find(i => m.indexOf(i) >= 0);
+  return last === undefined ? m[0] : last;
 }
 function plabel(i) {
   const p = S.players[i]; if (!p) return 'Someone';
@@ -264,6 +265,7 @@ function trackTable(same) {
   if (S.phase === 'play' || S.phase === 'over') {
     const tp = S.turn.p;
     if (ui.turnP !== undefined && ui.turnP !== tp && ui.logLen !== undefined) ui.seen[ui.turnP] = ui.logLen;
+    if (ui.turnP !== tp) ui.view = null;
     ui.turnP = tp;
     const rk = rollKey();
     if (rk !== ui.rollKey) {
@@ -320,13 +322,6 @@ function openGame(id) {
     S = snap.data().state; onState();
   }, () => { clearTimeout(t); toast('Lost the connection to this table'); });
   try { location.hash = 'g' + id; } catch (e) { /* ignore */ }
-}
-async function newGame() {
-  if (local.on) return;
-  const id = 'c' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
-  let s = E.newGame({ owner: me }); s = E.act(s, 0, { type: 'join', uid: me }); s.v = 1;
-  try { await db.doc('games/' + id).set({ created: Date.now(), owner: me, state: s, updated: Date.now() }); openGame(id); }
-  catch (e) { toast(e.code === 'invalid_argument' ? 'You can view this page but not start games' : 'Could not create the game'); }
 }
 /* a game on this phone. seats: who plays, in order round the table. s: a table that's already laid, if there is one */
 function startLocal(seats, s) {
@@ -514,6 +509,7 @@ function viewBox() {
 const zoomed = () => !!(ui.zoom && ui.zoom.s > 1.01);
 function frameIt() { const b = $('board'); b.setAttribute('viewBox', viewBox()); b.classList.toggle('near', zoomed()); }
 function cornerHtml(mode) {
+  if (mode === 'gather' && (net.on || local.on)) return `<button class="x" data-k="out" data-a="leaveview" aria-label="Back to the start">${A.ui('back', 24)}</button>`;
   if (mode !== 'play') return '';
   return (zoomed() ? `<button class="cb" data-k="whole" data-a="zreset" aria-label="Show the whole island">${A.ui('whole', 20)}</button>` : '') + `<button class="cb mouse" data-a="zin" aria-label="Closer">${A.ui('zin', 20)}</button><button class="cb mouse" data-a="zout" aria-label="Further away">${A.ui('zout', 20)}</button>`;
 }
@@ -766,8 +762,17 @@ function sideHtml(mode) {                                                // the 
 
 /* ---------- drawing it all ---------- */
 let shown = null;
+/* between the front page and the table, the big button glides to its new place and what's under it fades in */
+function glide(was) {
+  for (const el of $('front').children) {
+    if (!el.classList.contains('plate')) { el.animate({ opacity: [0, 1] }, { duration: 500, delay: 100, fill: 'backwards', easing: 'ease' }); continue; }
+    const now = el.getBoundingClientRect(); if (!now.width) continue;
+    el.animate({ transformOrigin: ['0 0', '0 0'], transform: [`translate(${was.left - now.left}px,${was.top - now.top}px) scale(${was.width / now.width},${was.height / now.height})`, 'none'] }, { duration: 480, easing: 'cubic-bezier(.2,.8,.3,1)' });
+  }
+}
 function render() {
   const app = $('app'), mode = !S ? 'title' : S.phase === 'lobby' || S.phase === 'shut' || ui.door ? 'gather' : 'play';
+  const big = !STILL && shown && shown !== mode && shown !== 'play' && mode !== 'play' && $('front').querySelector('.plate'), was = big && big.animate ? big.getBoundingClientRect() : null;
   if (mode === 'play') { V = S; ui.last = S; } else if (mode === 'gather') V = Object.assign({}, QUIET, { board: S.board });
   else V = ui.last || (ui.saved && ui.saved.state && ui.saved.state.board ? ui.saved.state : QUIET);
   if (mode === 'play' && ui.sheet && !(ui.sheet.t === 'card' ? cardHtml(ui.sheet) : sheetBody(ui.sheet))) ui.sheet = null;
@@ -788,9 +793,9 @@ function render() {
   } else { morph($('note'), ''); morph($('front'), mode === 'title' ? frontHtml() : gatherHtml()); }
   morph($('seats'), mode === 'gather' ? seatsHtml() : '');
   morph($('side'), sideHtml(mode));
-  app.classList.toggle('shared', net.on); if (mode === 'gather') app.classList.toggle('seated', net.on || local.on); app.classList.toggle('choosing', !!ui.sheet && ui.sheet.t === 'foe'); document.body.classList.toggle('sharing', net.on);
+  app.classList.toggle('shared', net.on); if (mode === 'gather') app.classList.toggle('seated', net.on || local.on); app.classList.toggle('choosing', !!ui.sheet && ui.sheet.t === 'place'); document.body.classList.toggle('sharing', net.on);
   renderSheet(); renderLift();
-  if (shown !== mode) { if (mode !== 'title') { app.classList.add('arriving'); setTimeout(() => app.classList.remove('arriving'), 1700); } void app.offsetWidth; shown = mode; app.dataset.mode = mode; }
+  if (shown !== mode) { if (mode !== 'title') { app.classList.add('arriving'); setTimeout(() => app.classList.remove('arriving'), 1700); } void app.offsetWidth; shown = mode; app.dataset.mode = mode; if (was) glide(was); }
   app.classList.toggle('picking', !!pick); app.classList.toggle('names', ckHand()); app.classList.toggle('mine', mode === 'play' && acting() !== null);
 }
 
@@ -822,7 +827,8 @@ function whereAt(st, mine) {
 }
 function soloLabel(st) {
   const bots = st.players.filter(p => p.bot).length, people = st.players.length - bots;
-  return people <= 1 ? 'Against ' + word(bots) + (bots === 1 ? ' computer coven' : ' computer covens') : 'Passing the phone, ' + word(people) + ' players';
+  const them = bots === 1 ? 'a computer coven' : word(bots) + ' computer covens';
+  return people <= 1 ? 'Against ' + (bots === 1 ? 'one computer coven' : them) : bots ? cap(word(people)) + ' of you, and ' + them : 'Passing the phone, ' + word(people) + ' players';
 }
 function covenLists() {
   const sv = ui.saved && ui.saved.state && ui.saved.state.players ? ui.saved : null, me1 = p => p && !p.bot, meAt = g => { const my = g.me || me; return p => p && !p.bot && p.uid === my; };
@@ -857,7 +863,7 @@ function listsHtml(c) {
 
 /* ---------- gathering friends ---------- */
 function seatsHtml() {
-  if (net.on) return netSeatsHtml(); if (local.on) return rivalSeatsHtml();
+  if (net.on || local.on) return tableHtml();
   const mine = mySeats(), n = S.players.length;
   return [0, 1, 2, 3].map(i => {
     const p = S.players[i];
@@ -870,7 +876,7 @@ function seatsHtml() {
 const pickSeat = () => { const m = mySeats(); return m.indexOf(ui.pickSeat) >= 0 ? ui.pickSeat : m[0]; };
 const sigils = (sel, a, attr, off, tag) => `<div class="sigils">${COVENS.map((c, i) => `<button class="sig${sel === i ? ' sel' : ''}" data-a="${a}" data-id="${i}" ${attr || ''} ${off && off(i) ? 'disabled' : ''} aria-label="The ${c.n} coven"><span>${sealC(i, 40)}</span>${tag && tag(i) || c.n}</button>`).join('')}</div>`;
 function gatherHtml() {
-  if (net.on) return netGatherHtml(); if (local.on) return rivalGatherHtml();
+  if (net.on) return netGatherHtml(); if (local.on) return laidHtml();
   const mine = mySeats(), n = S.players.length;
   const q = pickSeat(), pickers = mine.length ? sigils(covenOf(q), 'pickcoven', `data-q="${q}"`, i => S.players.some((p, j) => j !== q && covenOf(j) === i)) : '';
   const main = !mine.length ? (n < 4 ? '<button class="plate" data-a="join">Take a seat</button>' : '') : n >= 2 ? '<button class="plate" data-a="start">Begin</button>' : '<button class="plate" data-a="invite">Invite friends</button>';
@@ -900,9 +906,14 @@ function renderSheet() {
     if (el.classList.contains('open')) { el.classList.remove('open'); if (lastFocus && lastFocus.isConnected) lastFocus.focus({ preventScroll: true }); lastFocus = null; }
     sheetGone = setTimeout(() => { if (!el.classList.contains('open')) { el.innerHTML = ''; el._h = undefined; el._t = undefined; } }, STILL ? 0 : 380); return;
   }
-  const fresh = !el.classList.contains('open'); el.classList.toggle('beside', sh.t === 'foe');
-  if (fresh || el._t !== sh.t + (sh.mode || '')) { el.innerHTML = ''; el._h = undefined; el._t = sh.t + (sh.mode || ''); }
+  const fresh = !el.classList.contains('open'), seat = sh.t === 'place', kind = sh.t + (seat && (sh.who || !seating()[sh.p]) ? '?' : ''), turned = !fresh && el._t !== kind, tall = turned && seat ? el.firstElementChild.offsetHeight : 0;
+  el.classList.toggle('beside', seat);
+  if (fresh || turned) { el.innerHTML = ''; el._h = undefined; el._t = kind; }
   morph(el, html);
+  if (turned) {
+    const b = el.firstElementChild, time = { duration: 300, easing: 'cubic-bezier(.2,.8,.3,1)' }; b.focus({ preventScroll: true });
+    if (tall && !STILL && b.animate) { b.animate({ height: [tall + 'px', b.offsetHeight + 'px'] }, time); b.lastElementChild.animate({ opacity: [0, 1], overflow: ['hidden', 'hidden'] }, time); }      // the pop-up turns to its next page
+  }
   if (fresh) { lastFocus = document.activeElement; void el.offsetWidth; el.classList.add('open'); const b = el.querySelector('.sheetbox'); if (b) b.focus({ preventScroll: true }); }
 }
 const selN = b => Object.values(b || ui.sel).reduce((a, x) => a + x, 0);
@@ -1000,11 +1011,9 @@ function sheetBody(sh) {
     case 'recipes': return rulesSheet(sh);
     case 'covens': { const c = covenLists(); return c.any ? sheetWrap('Games', `<div class="lists">${listsHtml(c)}</div>`) : ''; }
     case 'howto': return sheetWrap('How to play', `<div class="howto">${HOWTO.map((h, i) => `<article class="hc"><div class="hi">${h.ill()}</div><h3>${esc(h.t)}</h3><p>${esc(h.p)}</p></article>`).join('')}</div><div class="hnav"><button class="x" data-a="hprev" aria-label="Previous">${A.ui('back', 22)}</button><span class="hdots">${HOWTO.map((h, i) => `<i class="${i === (sh.at || 0) ? 'on' : ''}"></i>`).join('')}</span><button class="x flip" data-a="hnext" aria-label="Next">${A.ui('back', 22)}</button></div><nav class="links"><button data-a="recipes">Costs and rules</button>${APP ? '<button data-a="tell">Send Hexed to a friend</button>' : ''}</nav>`, { back: sh.from });
-    case 'newgame': return newGameSheet(sh);
     case 'sit': return sitSheet(sh);
     case 'join': return joinSheet(sh);
-    case 'seat': return seatSheet(sh);
-    case 'foe': return foeSheet(sh);
+    case 'place': return placeSheet(sh);
     case 'invite2': return netInviteSheet();
     case 'getapp': return getAppSheet(sh);
     case 'inapp': return inAppSheet();
@@ -1017,15 +1026,6 @@ function sheetBody(sh) {
   return '';
 }
 const replaces = () => ui.saved && ui.saved.state && ui.saved.state.phase !== 'over' ? '<p class="dim mid">This replaces the game you’ve saved.</p>' : '';
-function newGameSheet(sh) {
-  if (!sh.mode) return sheetWrap('New game', `<div class="rows big">
-    <button class="row ok" data-a="ngmode" data-id="solo">${A.ui('solo', 34)}<span class="rt"><b>Against the computer</b><small>You and up to three computer covens</small></span></button>
-    ${net.desk ? `<button class="row ok" data-a="ngmode" data-id="online">${A.ui('phones', 34)}<span class="rt"><b>Friends, on their own phones</b><small>Send a link. No one signs in</small></span></button>` : APP && !db ? '' : `<button class="row${db ? ' ok' : ''}" data-a="ngmode" data-id="online" ${db ? '' : 'disabled'}>${A.ui('online', 34)}<span class="rt"><b>Friends online</b><small>${db ? 'You and up to three friends' : 'Sign in to Claude to play online'}</small></span></button>`}
-    <button class="row ok" data-a="ngmode" data-id="local">${A.ui('local', 34)}<span class="rt"><b>Pass one phone round</b><small>Two to four players on this device</small></span></button>${net.desk ? `<button class="row ok" data-a="joinsheet">${A.ui('door', 34)}<span class="rt"><b>Join a friend’s table</b><small>Type the name from your invite</small></span></button>` : ''}</div>`);
-  const n = [2, 3, 4].indexOf(sh.n) >= 0 ? sh.n : 2, cv = Number.isInteger(ui.myCoven) ? ui.myCoven : 0;
-  return sheetWrap('Pass one phone round', `<h4>How many players?</h4><div class="seg">${[2, 3, 4].map(c => `<button class="${c === n ? 'sel' : ''}" data-a="ngn" data-id="${c}">${cap(word(c))}</button>`).join('')}</div>
-    <h4>The first player’s coven</h4>${sigils(cv, 'ngcov')}${replaces()}<button class="plate" data-a="nggo">Begin</button>`, { back: 'ngback' });
-}
 
 /* ---------- witches ---------- */
 function raiseKids(a) {
@@ -1160,7 +1160,7 @@ function cardHtml(sh) {
 }
 function overHtml() {
   const w = S.winner, rest = S.players.map((p, i) => i).filter(i => i !== w).sort((x, y) => E.vp(S, y) - E.vp(S, x));
-  return `<div class="bigc endc" data-k="end">${seal(w, 104)}<span class="bn">${soloSeat(w) ? 'You have raised your coven' : person(w) ? esc(person(w)) + '’s coven is raised' : 'The ' + esc(PC[w].n) + ' coven is raised'}</span><span class="bt">${cap(word(E.vp(S, w)))} points, after ${word(S.turn.n)} turns</span><table class="tally">${rest.map(i => `<tr><td>${seal(i, 24)} ${soloSeat(i) ? 'You' : esc(PC[i].n)}</td><td class="n">${E.vp(S, i)}</td></tr>`).join('')}</table></div>${net.on ? '<button class="plate" data-a="again">Play again</button><button class="link" data-a="leaveview">Back to the start</button>' : `<button class="plate" data-a="leaveview">${local.on || !db ? 'Back to the start' : 'All games'}</button>`}<button class="link" data-a="overshut">Look at the table</button>|none`;
+  return `<div class="bigc endc" data-k="end">${seal(w, 104)}<span class="bn">${soloSeat(w) ? 'You have raised your coven' : person(w) ? esc(person(w)) + '’s coven is raised' : 'The ' + esc(PC[w].n) + ' coven is raised'}</span><span class="bt">${cap(word(E.vp(S, w)))} points, after ${word(S.turn.n)} turns</span><table class="tally">${rest.map(i => `<tr><td>${seal(i, 24)} ${soloSeat(i) ? 'You' : esc(PC[i].n)}</td><td class="n">${E.vp(S, i)}</td></tr>`).join('')}</table></div>${net.on || local.on ? '<button class="plate" data-a="again">Play again</button><button class="link" data-a="leaveview">Back to the start</button>' : `<button class="plate" data-a="leaveview">${db ? 'All games' : 'Back to the start'}</button>`}<button class="link" data-a="overshut">Look at the table</button>|none`;
 }
 let liftKey = null, liftGone = null;
 const smallOf = (idx, c) => { const t = $('tarot'); return idx !== undefined ? t.querySelector(`.tc[data-id="${idx}"]`) : Array.from(t.querySelectorAll('.tc')).reverse().find(x => (x.dataset.k || '').replace(/\d+$/, '') === c); };
@@ -1271,46 +1271,36 @@ const inviteText2 = () => { const [a, b, c] = inviteLines(); return a + '\n' + b
 
 /* ---------- a name and a coven ---------- */
 const nameBox = (id, label, value, hint, extra) => `<label class="nameit"><span>${label}</span><input id="${id}" type="text" maxlength="${NAMELEN}" autocomplete="off" autocapitalize="words" autocorrect="off" spellcheck="false" enterkeyhint="done" placeholder="${esc(hint)}" value="${esc(value || '')}" ${extra || ''}></label>`;
+/* a computer gives up its coven to a person, but people keep theirs */
 function freeCoven(sh) {
-  const taken = sh.as === 'host' || !S ? [] : S.players.filter(p => p.uid !== me).map(p => p.c);
-  const want = Number.isInteger(sh.c) ? sh.c : Number.isInteger(mind.c) ? mind.c : 0;
-  return { taken, c: taken.indexOf(want) < 0 ? want : [0, 1, 2, 3, 4, 5].find(i => taken.indexOf(i) < 0) };
+  const has = i => S.players.filter(p => p.uid !== me && (i || !p.bot)).map(p => p.c), taken = has(), want = Number.isInteger(sh.c) ? sh.c : Number.isInteger(mind.c) ? mind.c : 0;
+  return { taken, c: taken.indexOf(want) < 0 ? want : [0, 1, 2, 3, 4, 5].find(i => has(1).indexOf(i) < 0) };
 }
 function sitSheet(sh) {
-  const { taken, c } = freeCoven(sh), host = sh.as === 'host', edit = sh.as === 'edit';
-  return sheetWrap(host ? 'Open a table' : edit ? 'Your seat' : 'Take a seat', `${nameBox('nm', 'Your name', sh.name, 'What friends call you')}<p class="dim mid">It’s all the others see of you. There’s nothing to sign in to.</p>
-    <h4>Choose your coven</h4>${sigils(c, 'sitcov', '', i => taken.indexOf(i) >= 0)}
-    <button class="plate" data-a="sitgo" ${sh.busy ? 'disabled' : ''}>${sh.busy ? 'One moment' : host ? 'Open the table' : edit ? 'Done' : 'Sit down'}</button>`, { back: host ? 'begin' : '' });
+  const host = sh.as === 'host', edit = sh.as === 'edit', { taken, c } = host ? {} : freeCoven(sh);
+  return sheetWrap(host ? 'Invite friends' : edit ? 'Your seat' : 'Take a seat', `${nameBox('nm', 'Your name', sh.name, 'What friends call you')}<p class="dim mid">It’s all the others see of you. There’s nothing to sign in to.</p>
+    ${host ? '' : `<h4>Choose your coven</h4>${sigils(c, 'sitcov', '', i => taken.indexOf(i) >= 0)}`}
+    <button class="plate" data-a="sitgo" ${sh.busy ? 'disabled' : ''}>${sh.busy ? 'One moment' : host ? 'Next' : edit ? 'Done' : 'Sit down'}</button>`);
 }
 function joinSheet(sh) {
   return sheetWrap('Join a friend’s table', `${nameBox('tn', 'The table’s name', sh.code, 'Like Rowan 42')}${wallTell() || '<p class="dim mid">It’s in the invite they sent you.</p>'}
-    <button class="plate" data-a="findtable" ${ui.finding ? 'disabled' : ''}>${ui.finding ? (line.wall ? WALL : line.slow === -1 ? 'No signal. Still looking' : 'Looking for it') : 'Find the table'}</button>`, { back: sh.from });
+    <button class="plate" data-a="findtable" ${ui.finding ? 'disabled' : ''}>${ui.finding ? (line.wall ? WALL : line.slow === -1 ? 'No signal. Still looking' : 'Looking for it') : 'Find the table'}</button>`);
 }
 
-/* ---------- the gathering ---------- */
-function netSeatsHtml() {
-  const back = ui.door === 'back', mine = mySeats().length > 0, near = back ? 2 : mine ? mySeats()[0] : S.players.length;       // clockwise from the nearest seat, which is always yours
-  return `<div class="tname" data-k="tn"><small>${amHost() ? 'Your table' : esc(hostName()) + '’s table'}</small><b style="--len:${net.code.length}">${esc(net.code)}</b></div>` + [0, 1, 2, 3].map(i => {
-    const p = S.players[i], at = ' p' + (i - near + 4) % 4;
-    if (!p) return back ? '' : `<button class="seat empty${at}" data-k="e${i}" data-a="${mine ? 'invite' : 'join'}" aria-label="${mine ? 'An empty seat. Invite a friend' : 'An empty seat. Sit here'}"><i>${A.ui('plus', 26, 1.5)}</i><b>${!mine && i === near ? 'Sit here' : 'Empty'}</b></button>`;
-    const nm = p.bot ? PC[i].n : names[p.uid] || 'A friend', cv = COVENS[covenOf(i)].n;
-    const tap = back ? (p.bot || (ui.asked !== undefined && ui.asked !== null) ? '' : 'askback') : mine ? (p.uid === me ? 'editseat' : 'seat') : '';
-    return `<button class="seat${at}${back && ui.asked === i ? ' asked' : ''}${back && (p.bot || (Number.isInteger(ui.asked) && ui.asked !== i)) ? ' off' : ''}" data-k="s${esc(p.uid)}" ${tap ? `data-a="${tap}" data-id="${i}"` : 'disabled'}>${seal(i, 62)}<b style="--n:${nm.length}">${esc(nm)}</b><small>${p.bot ? 'Computer,<br>' + skillOf(p)[1] : p.uid === me ? cv + ' coven, you' : cv + ' coven'}</small></button>`;
-  }).join('');
-}
-/* ---------- your rivals ----------
-   A game against the computer begins at the same round table. The nearest seat is yours, and a computer coven can sit in each of the
-   others: tap one to choose who. The phone remembers the table as you last laid it. */
+/* ---------- the table, before the game ----------
+   Every game begins here. The nearest seat is yours, and each of the others is for whoever you like: a computer coven, someone sharing
+   this phone, or a friend on their own. It's laid on this phone alone, so it needs no signal. Inviting a friend turns it into a shared
+   table, with everyone still in their places. The phone remembers the table as you last laid it. */
 const myCoven = () => Number.isInteger(mind.c) && COVENS[mind.c] ? mind.c : 0;
-/* the other three seats, clockwise from your left. Each is null, or { c: which coven, k: how skilled } */
+/* the other three seats, clockwise from your left. Each is null, { c: which coven, k: how skilled } for a computer, or { c, p: 1 } for someone sharing the phone */
 function rivals() {
   if (ui.rivals) return ui.rivals;
   const kept = recall('hexed-rivals', []), was = i => Array.isArray(kept) ? kept[i] : undefined; ui.learn = typeof was(0) !== 'object';
-  const list = ui.rivals = [0, 1, 2].map(was).map(q => q === null ? null : q && typeof q === 'object' ? { c: q.c, k: q.k } : { k: q });      // before you could choose who came, only their skill was kept
+  const list = ui.rivals = [0, 1, 2].map(was).map(q => q === null ? null : q && typeof q === 'object' ? (q.p ? { c: q.c, p: 1 } : { c: q.c, k: q.k }) : { k: q });      // before you could choose who came, only their skill was kept
   list.forEach((q, i) => {
     if (!q) return;
     if (!COVENS[q.c] || q.c === myCoven() || list.some((r, j) => j < i && r && r.c === q.c)) q.c = anyOf(spare(list));
-    if (!SKILL.some(x => x[0] === q.k)) q.k = '';
+    if (!q.p && !SKILL.some(x => x[0] === q.k)) q.k = '';
   });
   return list;
 }
@@ -1319,7 +1309,7 @@ const spare = list => COVENS.map((x, c) => c).filter(c => c !== myCoven() && !li
 const keepTable = () => { ui.learn = false; keepIt('hexed-rivals', rivals()); keepIt('hexed-me', mind); render(); };
 const anyOf = l => l[Math.floor(Math.random() * l.length)];
 /* the island you see on it is the one you'll play on */
-function layTable() { if (net.desk) stopFinding(); local.on = true; Object.assign(ui, { rivals: null, sheet: null, game2: null, zoom: null }); S = E.newGame({}); render(); }
+function layTable() { if (net.desk) stopFinding(); local.on = true; Object.assign(ui, { rivals: null, sheet: null, game2: null, zoom: null, opening: false }); S = E.newGame({}); onState(); }
 /* sit a coven at seat i, or yourself at -1. If it's already at the table, the two change places */
 function seatCoven(i, c) {
   const list = rivals(), had = i < 0 ? myCoven() : list[i].c, other = list.findIndex(q => q && q.c === c);
@@ -1328,30 +1318,92 @@ function seatCoven(i, c) {
   if (i < 0) mind.c = c; else list[i].c = c;
   keepTable();
 }
+
+/* where a seat is at a shared table, which place is nearest you, and who is in all four, clockwise from there */
+const placeOf = i => Number.isInteger(S.players[i].at) ? S.players[i].at : i;
+function nearest4() {
+  if (!net.on) return 0; if (ui.door === 'back') return 2; const m = mySeats(); if (m.length) return placeOf(m[0]);
+  const free = [0, 1, 2, 3].findIndex(k => !S.players.some((p, i) => placeOf(i) === k)); return Math.max(0, free);
+}
+function seating() {
+  if (!net.on) return [{ c: myCoven(), you: 1 }].concat(rivals().map(q => q && { c: q.c, k: q.k, bot: !q.p }));
+  const out = [null, null, null, null], near = nearest4();
+  S.players.forEach((p, i) => { out[(placeOf(i) - near + 4) % 4] = { i, c: covenOf(i), k: p.skill || '', bot: !!p.bot, you: p.uid === me, nm: p.bot ? '' : names[p.uid] || 'A friend' }; });
+  return out;
+}
 const lit = k => SKILL.findIndex(x => x[0] === (k || '')) + 1;             // one candle, two, or three
-/* how the candles read, all together */
+/* how the computers' candles read, all together. With only people to go by, there's no telling */
 function omens() {
-  const l = rivals().filter(Boolean).map(q => lit(q.k)), a = l.reduce((x, y) => x + y, 0) / l.length;
-  return !l.length ? '' : a === 1 ? 'a gentle night' : a < 2 ? 'an easy night' : a === 2 ? 'a fair fight' : a < 3 ? 'a hard night' : 'a merciless night';
+  const l = rivals().filter(Boolean), k = l.filter(q => !q.p).map(q => lit(q.k)), a = k.reduce((x, y) => x + y, 0) / k.length;
+  return !l.length ? '' : !k.length ? 'anyone’s game' : a === 1 ? 'a gentle night' : a < 2 ? 'an easy night' : a === 2 ? 'a fair fight' : a < 3 ? 'a hard night' : 'a merciless night';
 }
 /* each coven's seal is the same one wherever it sits, so when two change places you see them cross the table */
-function rivalSeatsHtml() {
-  const at = ui.sheet && ui.sheet.t === 'foe' ? ui.sheet.i : null, say = omens();
-  const seat = (i, c, name, sub) => [c, `<button class="seat p${i + 1}${at === i ? ' sel' : ''}" data-k="c${c}" data-out data-a="foe" data-id="${i}">${sealC(c, 62)}<b style="--n:${name.length}">${name}</b><small>${sub}</small></button>`];
-  const seats = [seat(-1, myCoven(), 'You', COVENS[myCoven()].n + ' coven')].concat(rivals().map((q, i) => q
-    ? seat(i, q.c, COVENS[q.c].n, `<span class="tapers">${A.seq(lit(q.k)).map(A.taper).join('')}</span>${skillOf({ skill: q.k })[1]}`)
-    : [6 + i, `<button class="seat empty p${i + 1}" data-k="e${i}" data-out data-a="foeadd" data-id="${i}" aria-label="An empty seat. Add a rival"><i>${A.ui('plus', 26, 1.5)}</i><b>Empty</b></button>`]));
-  return (say ? `<div class="tname omens" data-k="om" data-out><small>The omens say</small><b data-k="${say}" style="--len:${say.length}">${say}</b></div>` : '') + seats.sort((a, b) => a[0] - b[0]).map(x => x[1]).join('');
+function tableHtml() {
+  const back = ui.door === 'back', mine = !net.on || mySeats().length > 0, near = nearest4(), open = ui.sheet && ui.sheet.t === 'place' ? ui.sheet.p : -1, say = net.on ? '' : omens();
+  const seats = seating().map((q, p) => {
+    if (!q) return back ? null : [6 + p, `<button class="seat empty p${p}${open === p ? ' sel' : ''}" data-k="e${(p + near) % 4}" data-out data-a="${!mine ? 'join' : net.on && !amHost() ? 'invite' : 'place'}" data-id="${p}" aria-label="An empty seat. ${mine ? 'Choose who sits here' : 'Sit here'}"><i>${A.ui('plus', 26, 1.5)}</i><b>${!mine && !p ? 'Sit here' : 'Empty'}</b></button>`];
+    const cv = COVENS[q.c].n, nm = q.nm || (q.you ? 'You' : cv), asked = Number.isInteger(ui.asked), tap = back ? (q.bot || asked ? '' : 'askback') : !mine ? '' : net.on && q.you ? 'editseat' : 'place';
+    const sub = q.bot ? `<span class="tapers">${A.seq(lit(q.k)).map(A.taper).join('')}</span>${skillOf({ skill: q.k })[1]}` : !net.on && !q.you ? 'On this phone' : cv + (net.on && q.you ? ' coven, you' : ' coven');
+    return [q.c, `<button class="seat p${p}${open === p ? ' sel' : ''}${back && ui.asked === q.i ? ' asked' : ''}${back && (q.bot || (asked && ui.asked !== q.i)) ? ' off' : ''}" data-k="c${q.c}" data-out ${tap ? `data-a="${tap}" data-id="${tap === 'place' ? p : q.i}"` : 'disabled'}>${sealC(q.c, 62)}<b style="--n:${nm.length}">${esc(nm)}</b><small>${sub}</small></button>`];
+  });
+  const whose = amHost() ? 'Your table' : hostName() + '’s table', mid = net.on ? `<div class="tname" data-k="tn"><small style="--len:${whose.length}">${esc(whose)}</small><b style="--len:${net.code.length}">${esc(net.code)}</b></div>`
+    : say ? `<div class="tname omens" data-k="om" data-out><small>The omens say</small><b data-k="${say}" style="--len:${say.length}">${say}</b></div>` : '';
+  return mid + seats.filter(Boolean).sort((a, b) => a[0] - b[0]).map(x => x[1]).join('');
 }
-function rivalGatherHtml() {
-  const n = rivals().filter(Boolean).length;
-  return `<button class="plate" data-a="${n ? 'foego' : 'foeadd'}"${n ? '' : ' data-id="1"'}>${n ? 'Begin' : 'Add a rival'}</button>${replaces()}<nav class="links"><button data-a="foeany">Surprise me</button><button data-a="leaveview">Back to the start</button></nav>${ui.learn ? '<p class="whisper" data-k="learn">Tap a seal to change it</p>' : ''}`;
+/* what you can do at a table that's still on this phone alone */
+function laidHtml() {
+  if (ui.opening) return waitPlate('One moment');
+  const l = rivals().filter(Boolean), people = l.some(q => q.p), links = (net.desk && !people ? '<button data-a="beckon">Invite friends</button>' : '') + (l.length && l.every(q => q.p) ? '' : '<button data-a="surprise">Surprise me</button>');
+  return `<button class="plate" ${l.length ? 'data-a="play">Begin' : 'data-a="place" data-id="2">Add a rival'}</button>${replaces()}${links ? `<nav class="links">${links}</nav>` : ''}${ui.learn ? '<p class="whisper" data-k="learn">Tap a seat to change who’s there</p>' : ''}`;
 }
+
+/* ---------- the pop-up beside the table, for one of its seats ---------- */
 /* how skilled a computer coven is: a candle for each level, lit up to the one you choose */
-const candles = (now, a, attr) => `<div class="candles" role="group" aria-label="How skilled">${SKILL.map(([k, n], i) => `<button aria-pressed="${i === lit(now) - 1}" data-a="${a}" data-id="${k}" ${attr || ''}>${A.candle(i, i < lit(now))}<b>${n}</b></button>`).join('')}</div><p class="say2" aria-live="polite">${SKILL[lit(now) - 1][2]}</p>`;
-function foeSheet(sh) {
-  const i = sh.i, you = i < 0, q = you ? { c: myCoven() } : rivals()[i]; if (!q) return '';
-  return sheetWrap(you ? 'Your coven' : COVENS[q.c].n + ' coven', `${sigils(q.c, 'foec', '', c => !you && c === myCoven(), c => !you && c === myCoven() && 'You')}${you ? '' : candles(q.k, 'foek')}<div class="btns">${you ? '' : `<button class="frame" data-a="foeout" data-id="${i}">Leave it empty</button>`}<button class="plate" data-a="close">Done</button></div>`, { beside: 1, stay: 1 });
+const candles = now => `<div class="candles" role="group" aria-label="How skilled">${SKILL.map(([k, n], i) => `<button aria-pressed="${i === lit(now) - 1}" data-a="light" data-id="${k}">${A.candle(i, i < lit(now))}<b>${n}</b></button>`).join('')}</div><p class="say2" aria-live="polite">${SKILL[lit(now) - 1][2]}</p>`;
+function placeSheet(sh) {
+  if (S.phase !== 'lobby') return '';
+  const all = seating(), q = all[sh.p], beside = { beside: 1, stay: 1 }; if (!q || sh.who) return whoSheet(sh, all, q);
+  const done = '<button class="plate" data-a="close">Done</button>', else1 = '<button class="frame" data-a="whoelse">Someone else</button>', cv = COVENS[q.c].n + ' coven';
+  /* the coven to sit there. One that's at the table already changes places, but a person on their own phone keeps theirs, and so do you */
+  const held = c => !q.you && all.some(x => x && x !== q && x.c === c && (x.you || (net.on && !x.bot))), seals = () => sigils(q.c, 'dress', '', held, c => !q.you && c === all[0].c && 'You');
+  if (q.you) return sheetWrap('Your coven', `${seals()}<div class="btns">${done}</div>`, beside);
+  if (q.bot && (!net.on || amHost())) return sheetWrap(cv, `${seals()}${candles(q.k)}<div class="btns">${else1}${done}</div>`, beside);
+  if (!net.on) return sheetWrap(cv, `${seals()}<p class="say2">They’ll play on this phone too. Pass it round as the turns go.</p><div class="btns">${else1}${done}</div>`, beside);
+  const nm = q.nm || cv, how = q.bot ? skillOf({ skill: q.k })[1] : S.players[q.i].uid === net.host ? 'Opened this table' : awayNow(q.i) ? 'Away just now' : 'Here now';
+  return sheetWrap(nm, `<div class="ph">${sealC(q.c, 74)}<div><p>${q.bot ? 'Played by the computer' : cv}<br><span class="mute">${how}</span></p></div></div>${q.bot ? '' : askDuck(nm)}<div class="btns">${amHost() ? `<button class="frame" data-a="unseat" data-id="${q.i}">Ask them to leave</button>` : ''}${done}</div>`, beside);
+}
+/* who sits here? Friends on their own phones and people sharing this one can't be at the same table: each phone holds one seat there, and one hand */
+function whoSheet(sh, all, q) {
+  const now = q ? (q.bot ? 'bot' : 'here') : '', people = !net.on && all.some((x, p) => x && p && p !== sh.p && !x.bot), c = all[0].c;
+  const pick = (k, name, note, off) => `<button class="${now === k ? 'sel' : ''}" data-a="who" data-id="${k}" ${off ? 'disabled' : ''}>${A.guest(k, 66, c, COVENS[c].c)}<b>${name}</b><small>${note}</small></button>`;
+  return sheetWrap('Who sits here?', `<div class="picks whom">${pick('bot', 'A computer', 'Choose its coven and skill')}${pick('here', 'Someone here', 'You pass this phone round', net.on)}${net.desk ? pick('friend', 'Invite a friend', 'They play on their own phone', people) : ''}</div>
+    ${net.on ? '<p class="dim mid">At a friends’ table, everyone plays on their own phone.</p>' : people ? '<p class="dim mid">Friends can’t join from their own phones while you’re passing this one round.</p>' : ''}${q ? '<nav class="links"><button data-a="who" data-id="none">Leave it empty</button></nav>' : ''}`, { beside: 1, back: q ? 'whoback' : '' });
+}
+/* a new computer is as skilled as the others at the table */
+const matched = () => (seating().find(q => q && q.bot) || { k: '' }).k;
+/* the seat at p is for a computer, someone here, a friend, or no one */
+function seatWho(p, k) {
+  const q = seating()[p], list = rivals(), was = list[p - 1], sh = ui.sheet;
+  if (k === 'friend') { beckon(p); return; }
+  if (net.on) {
+    if (k === 'none') { ui.sheet = null; render(); net.desk.unseat(q.i); }
+    else if (q) { sh.who = 0; renderSheet(); }
+    else send({ type: 'join', bot: true, at: (p + nearest4()) % 4, c: anyOf(COVENS.map((x, c) => c).filter(c => !S.players.some((x, i) => covenOf(i) === c))), skill: matched() }, 0);
+    return;
+  }
+  list[p - 1] = k === 'none' ? null : Object.assign({ c: was ? was.c : anyOf(spare(list)) }, k === 'here' ? { p: 1 } : { k: was && !was.p ? was.k : matched() });
+  if (k === 'none') ui.sheet = null; else sh.who = 0;
+  keepTable();
+}
+/* A friend's invited to the seat at p, or to any. The first of them turns this into a shared table. If it's full, the computer on your right makes room */
+async function beckon(p) {
+  if (net.on) { const q = p && seating()[p]; openSheet({ t: 'invite2', keep: true }); if (q && q.bot) net.desk.unseat(q.i); return; }
+  const list = rivals(), sh = ui.sheet && ui.sheet.t === 'sit' ? ui.sheet : null, room = p || (list.every(Boolean) ? 3 : 0);
+  if (!mind.name) { openSheet({ t: 'sit', as: 'host', p, name: '', keep: true }); return; }
+  ui.opening = true; if (sh) { sh.busy = true; renderSheet(); } else { ui.sheet = null; render(); }
+  const ok = await net.desk.open(mind.name, myCoven(), list.map((q, i) => q && i + 1 !== room ? { c: q.c, skill: q.k, at: i + 1 } : null).filter(Boolean));
+  ui.opening = false; if (ok) { if (net.on) openSheet({ t: 'invite2', keep: true }); return; }
+  if (sh) sh.busy = false; if (S) render();
 }
 /* as the game begins, each coven's seal leaves the table for its place along the top. Call this first, and what it gives you once the game is drawn */
 function sealsUp(seats) {
@@ -1363,7 +1415,7 @@ function sealsUp(seats) {
     el.animate({ transform: ['none', there] }, { duration: time, easing: 'cubic-bezier(.5,0,.2,1)', fill: 'forwards' }).onfinish = () => el.remove(); to.animate({ opacity: [0, 0] }, time);
   });
 }
-const waitPlate = text => `<div class="plate wait" role="status"><span>${text}</span></div>`;
+const waitPlate = text => `<div class="plate wait" role="status"><span style="--n:${text.length}">${text}</span></div>`;
 const WALL = 'This network blocks it', wallTell = () => line.wall ? '<p class="tell" data-k="wall">Some Wi-Fi, often at work or in hotels, blocks shared tables. Try mobile data, or another Wi-Fi.</p>' : '';
 function netGatherHtml() {
   const n = S.players.length, seat = mySeats()[0];
@@ -1371,9 +1423,11 @@ function netGatherHtml() {
   if (ui.door === 'back') return Number.isInteger(ui.asked)
     ? `${waitPlate('Asking the others at the table')}<nav class="links"><button data-a="askno">That’s not my seat</button></nav>`
     : '<p class="tell" data-k="tellb">It’s begun, so no one new can sit down. Is one of these seats yours? Tap it.</p><nav class="links"><button data-a="leaveview">Back to the start</button></nav>';
-  if (seat === undefined) return `${n < 4 ? '<button class="plate" data-a="join">Take a seat</button>' : waitPlate('All four seats are taken')}${atHome ? '<nav class="links"><button data-a="leaveview">Back to the start</button></nav>' : `<button class="whisper" data-a="gotapp">Got the app? Use the table’s name instead</button>`}`;
+  if (seat === undefined) return `${n < 4 ? '<button class="plate" data-a="join" data-id="0">Take a seat</button>' : waitPlate('All four seats are taken')}${atHome ? '' : '<button class="whisper" data-a="gotapp">Got the app? Use the table’s name instead</button>'}`;
   if (!amHost()) return `${waitPlate(`Waiting for ${esc(hostName())} to begin`)}<nav class="links"><button data-a="editseat" data-id="${seat}">Change name or coven</button><button data-a="unseat" data-id="${seat}">Leave</button></nav>`;
-  return `<button class="plate" data-a="${n < 2 ? 'invite' : 'start'}">${n < 2 ? 'Invite friends' : 'Begin with ' + word(n)}</button><nav class="links">${n > 1 && n < 4 ? '<button data-a="invite">Invite another</button>' : ''}${n < 4 ? '<button data-a="addbot">Add a computer</button>' : '<button data-a="howto">How to play</button>'}</nav>`;
+  const friends = S.players.some(p => !p.bot && p.uid !== me), sent = (Desk.of(line.slug) || {}).sent, links = l => { const t = l.filter(Boolean).map(([a, x]) => `<button data-a="${a}">${x}</button>`).join(''); return t ? `<nav class="links">${t}</nav>` : ''; };
+  if (friends || n > 3) return `<button class="plate" data-k="go" data-a="start">Begin with ${word(n)}</button>${links([n < 4 ? ['invite', 'Invite another'] : ['howto', 'How to play']])}`;
+  return (sent ? waitPlate('Waiting for your friends') : '<button class="plate" data-a="invite">Invite friends</button>') + links([sent && ['invite', 'Invite again'], n > 1 && ['start', 'Begin without them']]);      // once it's begun no one new can sit down, so that's never the plainest thing to tap
 }
 function netInviteSheet() {
   const [a, b, c] = inviteLines(), can = !!navigator.share;
@@ -1385,14 +1439,7 @@ function netInviteSheet() {
 function inAppSheet() {
   return sheetWrap('Play it in the app', `<div class="tcode"><small>This table’s name</small><b>${esc(net.code)}</b></div><ol class="steps">${['Open Hexed from your Home Screen.', 'Tap Join a friend’s table.', `Type ${esc(net.code)}, then take your seat.`].map((s, i) => `<li><b class="n">${i + 1}</b><span>${s}</span></li>`).join('')}</ol>`);
 }
-const askDuck = nm => `<p class="say2 left">${amHost() ? `Not sure it’s really ${esc(nm)}? Ask before you begin. Once the game starts, no one new can sit down.` : 'Names are whatever people type, so ask if you’re not sure.'}</p>`;
-function seatSheet(sh) {
-  const p = S.players[sh.i]; if (!p) return '';
-  const nm = p.bot ? PC[sh.i].n + ' coven' : names[p.uid] || 'A friend', cv = COVENS[covenOf(sh.i)].n;
-  return sheetWrap(nm, `<div class="ph">${seal(sh.i, 74)}<div><p>${p.bot ? 'Played by the computer' : cv + ' coven'}${p.bot ? `<br><span class="mute">${skillOf(p)[1]}</span>` : `<br><span class="mute">${p.uid === net.host ? 'Opened this table' : awayNow(sh.i) ? 'Away just now' : 'Here now'}</span>`}</p></div></div>
-    ${!p.bot ? askDuck(nm) : amHost() ? candles(p.skill, 'skill', `data-i="${sh.i}"`) : ''}
-    ${amHost() ? `<button class="frame full" data-a="unseat" data-id="${sh.i}">${p.bot ? 'Take this coven out' : 'Ask ' + esc(nm) + ' to leave'}</button>` : ''}`);
-}
+const askDuck = nm => `<p class="say2">${amHost() ? `Not sure it’s really ${esc(nm)}? Ask before you begin. Once the game starts, no one new can sit down.` : 'Names are whatever people type, so ask if you’re not sure.'}</p>`;
 
 /* ---------- small notes, slid on to the table ---------- */
 function askNote() {
@@ -1429,6 +1476,8 @@ function standRow(i) {
 /* ---------- taps ---------- */
 document.addEventListener('input', ev => { const sh = ui.sheet; if (!sh) return; if (ev.target.id === 'nm') sh.name = ev.target.value; else if (ev.target.id === 'tn') sh.code = ev.target.value; });
 document.addEventListener('keydown', ev => { if (ev.key === 'Enter' && ev.target.matches && ev.target.matches('.nameit input')) { ev.preventDefault(); ev.target.blur(); } });
+/* an invite has gone out from this table, so now you're waiting */
+const invited = () => { const s = line.slug, e = Desk.of(s); if (e && !e.sent) { Desk.put(s, { sent: 1 }); render(); } };
 const clean = s => String(s || '').replace(/[<>"`]/g, '').replace(/\s+/g, ' ').trim().slice(0, NAMELEN);
 function copyText(text, done) {
   const old = () => { const t = document.createElement('textarea'); t.value = text; t.setAttribute('readonly', ''); t.style.cssText = 'position:fixed;top:0;opacity:0'; document.body.appendChild(t); t.select(); let ok = false; try { ok = document.execCommand('copy'); } catch (e) { /* then by hand */ } t.remove(); toast(ok ? done : 'Press and hold the invite to copy it', 0, ok); };
@@ -1440,24 +1489,22 @@ function netAct(el) {
   switch (a) {
     case 'sitcov': sh.c = +id; renderSheet(); return true;
     case 'sitgo': {
-      const nm = clean(sh.name), c = freeCoven(sh).c;
+      const nm = clean(sh.name);
       if (sh.busy) return true; if (!nm) { toast('Type a name first'); return true; }
-      hush(); mind.name = nm; mind.c = c; keepIt('hexed-me', mind); sh.busy = true; renderSheet();
-      (sh.as === 'host' ? D.open(nm, c) : sh.as === 'edit' ? D.rename(nm, c) : D.sit(nm, c)).then(ok => { if (ok && sh.as === 'host') return; sh.busy = false; if (ui.sheet !== sh) return; if (ok && sh.as === 'edit') { ui.sheet = null; render(); } else if (!ok) renderSheet(); });
+      hush(); mind.name = nm; if (sh.as === 'host') { keepIt('hexed-me', mind); beckon(sh.p); return true; }
+      const c = mind.c = freeCoven(sh).c; keepIt('hexed-me', mind); sh.busy = true; renderSheet();
+      (sh.as === 'edit' ? D.rename(nm, c) : D.sit(nm, c, sh.at)).then(ok => { sh.busy = false; if (ui.sheet !== sh) return; if (ok && sh.as === 'edit') { ui.sheet = null; render(); } else if (!ok) renderSheet(); });
       return true;
     }
-    case 'joinsheet': openSheet({ t: 'join', code: '', from: sh && sh.t === 'newgame' ? 'begin' : '', keep: true }); return true;
+    case 'joinsheet': openSheet({ t: 'join', code: '', keep: true }); return true;
     case 'findtable': if (!clean(sh.code)) toast('Type the table’s name first'); else { hush(); D.find(clean(sh.code)); renderSheet(); } return true;
     case 'nofind': stopFinding(); render(); return true;
     case 'gotapp': openSheet({ t: 'inapp', keep: true }); return true;
-    case 'join': if (net.on) { openSheet({ t: 'sit', as: 'guest', name: mind.name, keep: true }); return true; } return false;
+    case 'join': if (net.on) { openSheet({ t: 'sit', as: 'guest', name: mind.name, at: (+id + nearest4()) % 4, keep: true }); return true; } return false;
     case 'invite': if (net.on) { openSheet({ t: 'invite2', keep: true }); return true; } return false;
-    case 'sendinv': navigator.share({ text: inviteText2() }).then(() => { if (ui.sheet && ui.sheet.t === 'invite2') shut(); }, e => { if (e && e.name !== 'AbortError') copyText(inviteText2(), 'Invite copied'); }); return true;
-    case 'copyinv2': copyText(inviteText2(), 'Invite copied'); return true;
+    case 'sendinv': navigator.share({ text: inviteText2() }).then(() => { invited(); if (ui.sheet && ui.sheet.t === 'invite2') shut(); }, e => { if (e && e.name !== 'AbortError') { copyText(inviteText2(), 'Invite copied'); invited(); } }); return true;
+    case 'copyinv2': copyText(inviteText2(), 'Invite copied'); invited(); return true;
     case 'editseat': openSheet({ t: 'sit', as: 'edit', name: names[me], c: covenOf(+id), keep: true }); return true;
-    case 'seat': openSheet({ t: 'seat', i: +id, keep: true }); return true;
-    case 'skill': { const i = +el.dataset.i; send({ type: 'skill', uid: S.players[i].uid, skill: id }, i); return true; }
-    case 'addbot': { if (!net.on) return false; const i = S.players.length; send({ type: 'join', bot: true }, 0).then(ok => { if (ok && net.on && S.phase === 'lobby' && !ui.sheet && S.players[i] && S.players[i].bot) openSheet({ t: 'seat', i, keep: true }); }); return true; }
     case 'unseat': ui.sheet = null; render(); D.unseat(+id); return true;
     case 'askback': ui.asked = +id; render(); D.askBack(+id).then(r => { if (!r) { ui.asked = null; render(); } }); return true;
     case 'askno': ui.asked = null; render(); D.unask(); return true;
@@ -1468,7 +1515,7 @@ function netAct(el) {
     case 'nudge': if (id === 'yes') { ui.nudgeShut = true; nudgeOn(); render(); } else { ui.nudgeShut = true; keepIt('hexed-nudge', 'no'); if (id === 'how') openSheet({ t: 'getapp', keep: true, table: 1 }); render(); } return true;
     case 'nudgetoggle': if (el.checked) nudgeOn(); else nudgeOff(); return true;
     case 'stand': ui.sheet = null; render(); D.stand(+id); return true;
-    case 'again': D.again(); return true;
+    case 'again': if (net.on) { D.again(); return true; } return false;
     case 'open': ui.sheet = null; ui.last = null; D.enter(id); return true;
     case 'forget': if (el.dataset.sure) { D.forget(id); render(); } else { el.dataset.sure = '1'; el.textContent = 'Tap again'; } return true;
     case 'leaveview': if (!net.on) return false; leaveTable(); render(); return true;
@@ -1594,9 +1641,10 @@ function show(s, v, first) {
   Object.assign(names, v.names);
   net.on = true; net.id = v.id; net.code = v.code; net.host = v.host; net.people = v.people || {}; net.asks = v.asks || []; net.last = v; net.late = (v.now || 0) - Date.now(); me = v.you || 'guest';
   if (first) { ui.game = s; ui.game2 = null; ui.zoom = null; ui.pick = null; ui.nudgeShut = false; try { history.replaceState(history.state, '', '#' + s); } catch (e) { /* no address to change */ } if (ui.sheet && ui.sheet.t !== 'getapp') ui.sheet = null; }
-  if (ui.sheet && ui.sheet.t === 'sit' && (v.st.phase !== 'lobby' || (v.you && ui.sheet.as === 'guest'))) ui.sheet = null;
+  if (ui.sheet && ((v.st.phase !== 'lobby' && ['sit', 'invite2'].indexOf(ui.sheet.t) >= 0) || (v.you && ui.sheet.as === 'guest'))) ui.sheet = null;
+  const land = v.you && S && S.phase === 'lobby' && v.st.phase === 'setup' && shown === 'gather' ? sealsUp(v.st.players) : null;
   S = v.st; ui.door = !v.you && S.phase !== 'lobby' ? 'back' : null; ui.asked = v.asking ? S.players.findIndex(p => p.uid === v.asking) : null;
-  onState(); clearNote(s);
+  onState(); if (land) land(); clearNote(s);
 }
 function leaveTable() {                                                  // back to the front page; the seat is kept
   hangUp(); net.on = false; net.last = null; net.asks = []; net.people = {}; me = 'local'; S = null; ref = null; local.on = false;
@@ -1615,18 +1663,20 @@ if (DESK) net.desk = {
     if (e && e.v && e.uid && !e.ask) show(s, e.v, true); else render();
     dial();
   },
-  async open(nm, c) {
-    const r = await Desk.post('/open', { name: nm, c }); if (!r.k) { toast(r.m, 4200); return false; }
-    Desk.put(slugOf(r.code), { k: r.k, uid: r.uid, id: r.id }); net.desk.enter(slugOf(r.code)); return true;
+  /* bots: the computers who come along, as { c, skill, at: which place } */
+  async open(name, c, bots) {
+    const r = await Desk.post('/open', { name, c, bots }), s = slugOf(r.code); if (!ui.opening) return false;      // you've left the table since
+    if (!r.k) { toast(r.m, 4200); return false; }
+    Desk.put(s, { k: r.k, uid: r.uid, id: r.id, v: r.v }); net.desk.enter(s); return true;
   },
-  sit: async (name, c) => !!await ask({ t: 'sit', name, c }),
+  sit: async (name, c, at) => !!await ask({ t: 'sit', name, c, at }),
   rename: async (name, c) => !!await ask({ t: 'me', name, c }),
   async unseat(i) {
     const p = S.players[i], nm = names[p.uid], own = p.uid === me, s = line.slug;
     if (!await ask({ t: 'out', uid: p.uid })) return; if (own) Desk.drop(s); else if (!p.bot) toast(nm + ' has left the table');
   },
   async act(a) {
-    const o = S.offer, m = a.type === 'start' ? { t: 'start' } : a.type === 'join' ? { t: 'bot' } : a.type === 'skill' ? { t: 'skill', uid: a.uid, skill: a.skill } : { t: 'do', a };
+    const o = S.offer, m = a.type === 'start' ? { t: 'start' } : a.type === 'join' ? { t: 'bot', skill: a.skill, c: a.c, at: a.at } : a.type === 'skill' ? { t: 'skill', uid: a.uid, skill: a.skill, c: a.c } : { t: 'do', a };
     if (o && /^(accept|decline|counter)/.test(a.type)) { a = Object.assign({ offer: o.id }, a); if (a.type === 'acceptCounter' && o.resp[a.q]) a.want = o.resp[a.q].want; m.a = a; }
     return !!await ask(m);
   },
@@ -1734,10 +1784,9 @@ const Phone = {
 };
 function appWhisper() {
   if (!APP) return '';
-  if (Phone.fresh) return '<button class="whisper" data-a="refresh">There’s a newer Hexed. Tap to load it</button>';
-  if (Phone.kept) return '<p class="whisper">Saved on your phone. It’ll open with no signal</p>';
-  if (atHome) return (net.desk ? '<button class="whisper" data-a="joinsheet">Join a friend’s table</button>' : '') + '<button class="whisper" data-a="tell">Send Hexed to a friend</button>';
-  return APPLE || ANDROID || Phone.ask ? '<button class="whisper" data-a="getapp">Put Hexed on your Home Screen</button>' : '';
+  return (net.desk ? '<button class="whisper" data-a="joinsheet">Join a friend’s table</button>' : '')
+    + (Phone.fresh ? '<button class="whisper" data-a="refresh">There’s a newer Hexed. Tap to load it</button>' : Phone.kept ? '<p class="whisper">Saved on your phone. It’ll open with no signal</p>'
+      : atHome ? '<button class="whisper" data-a="tell">Send Hexed to a friend</button>' : APPLE || ANDROID || Phone.ask ? '<button class="whisper" data-a="getapp">Put Hexed on your Home Screen</button>' : '');
 }
 /* the app has no address bar, so this is how the link gets out */
 function tellFriend() {
@@ -1784,7 +1833,7 @@ document.addEventListener('click', ev => {
   if (ui.dragged) { ui.dragged = false; if (ev.target.closest('#board')) { ev.preventDefault(); return; } }
   const box = ev.target.closest('#sheet,#lift'); if ((box && !box.classList.contains('open')) || ev.target.closest('.out')) return;   // it is already on its way out
   const el = ev.target.closest('[data-a]');
-  if (ui.sheet && ui.sheet.t === 'foe' && !box && !(el && el.classList.contains('seat'))) { shut(); return; }      // beside the table: another seat, or put it away
+  if (ui.sheet && ui.sheet.t === 'place' && !box && !(el && el.classList.contains('seat'))) { shut(); return; }      // beside the table: another seat, or put it away
   if (el && !el.disabled) { act(el, ev); return; }
   if (ev.target.id === 'sheet' && sheetClosable()) { shut(); return; }
   if (shown === 'play' && ev.target.closest('#board')) {
@@ -1810,19 +1859,15 @@ function act(el, ev) {
     case 'good': openSheet({ t: 'good', k: id }); break;
     case 'menu': openSheet({ t: 'menu' }); break;
     case 'covens': openSheet({ t: 'covens', keep: true }); break;
-    case 'begin': openSheet({ t: 'newgame' }); break;
-    case 'ngmode': if (id === 'solo') layTable(); else if (id === 'online' && net.desk) openSheet({ t: 'sit', as: 'host', name: mind.name, keep: true }); else if (id === 'online') { shut(); newGame(); } else { sh.mode = id; sh.n = undefined; renderSheet(); } break;
-    case 'ngback': sh.mode = null; renderSheet(); break;
-    case 'ngn': sh.n = +id; renderSheet(); break;
-    case 'ngcov': ui.myCoven = +id; renderSheet(); break;
-    case 'nggo': { const c = Number.isInteger(ui.myCoven) ? ui.myCoven : 0, order = [c].concat(COVENS.map((x, i) => i).filter(i => i !== c)); startLocal(order.slice(0, sh.n || 2).map(x => ({ c: x }))); keepSaves(); break; }
-    case 'foe': ui.sheet = { t: 'foe', i: +id, keep: true }; render(); break;
-    case 'foeadd': { const list = rivals(); list[+id] = { c: anyOf(spare(list)), k: (list.find(Boolean) || { k: '' }).k }; ui.sheet = { t: 'foe', i: +id, keep: true }; keepTable(); break; }
-    case 'foec': seatCoven(sh.i, +id); break;
-    case 'foek': rivals()[sh.i].k = id; keepTable(); break;
-    case 'foeout': rivals()[+id] = null; ui.sheet = null; keepTable(); break;
-    case 'foeany': { const list = rivals(), none = !list.some(Boolean), out = ui.rivals = [null, null, null]; list.forEach((q, i) => { if (q || none) out[i] = { c: anyOf(spare(out).filter(c => !q || c !== q.c)), k: q ? q.k : anyOf(SKILL)[0] }; }); keepTable(); break; }
-    case 'foego': { const seats = [{ c: myCoven() }].concat(rivals().filter(Boolean).map(q => ({ c: q.c, k: q.k, bot: true }))), land = sealsUp(seats); startLocal(seats, S); land(); keepSaves(); break; }
+    case 'begin': case 'again': layTable(); break;
+    case 'place': if (!ui.opening) { ui.sheet = { t: 'place', p: +id, keep: true }; render(); } break;
+    case 'whoelse': case 'whoback': sh.who = A1 === 'whoelse' ? 1 : 0; renderSheet(); break;
+    case 'who': seatWho(sh.p, id); break;
+    case 'dress': if (net.on) { const q = seating()[sh.p]; if (q && q.c !== +id) send({ type: 'skill', uid: S.players[q.i].uid, skill: q.k, c: +id }, q.i); } else seatCoven(sh.p - 1, +id); break;
+    case 'light': if (net.on) { const q = seating()[sh.p]; if (q) send({ type: 'skill', uid: S.players[q.i].uid, skill: id }, q.i); } else { rivals()[sh.p - 1].k = id; keepTable(); } break;
+    case 'beckon': beckon(); break;
+    case 'surprise': { const list = rivals(), none = !list.some(Boolean), out = ui.rivals = list.map(q => q && q.p ? q : null); list.forEach((q, i) => { if (none || (q && !q.p)) out[i] = { c: anyOf(spare(out).filter(c => !q || c !== q.c)), k: q ? q.k : anyOf(SKILL)[0] }; }); keepTable(); break; }
+    case 'play': { const seats = seating().filter(Boolean), land = sealsUp(seats); startLocal(seats, S); land(); keepSaves(); break; }
     case 'contlocal': { const sv = ui.saved; if (!sv || !sv.state) break; if (net.desk) stopFinding(); if (unsub) { unsub(); unsub = null; } ref = null; local.on = true; ui.game = null; ui.game2 = null; ui.zoom = null; ui.pick = null; ui.sheet = null; S = JSON.parse(JSON.stringify(sv.state)); onState(); break; }
     case 'discard': if (el.dataset.sure) { dropSaved(); ui.last = null; render(); } else { el.dataset.sure = '1'; el.textContent = 'Tap again'; } break;
     case 'getapp': if (Phone.ask) Phone.install(); else openSheet({ t: 'getapp', keep: true }); break;
@@ -1845,7 +1890,7 @@ function act(el, ev) {
     case 'addbot': send({ type: 'join', uid: 'bot-' + Math.random().toString(36).slice(2, 8), bot: true }, 0); break;
     case 'open': ui.sheet = null; ui.last = null; openGame(id); renderSheet(); break;
     case 'delgame': if (el.dataset.sure) { db.doc('games/' + id).delete().catch(() => toast('Could not delete')); } else { el.dataset.sure = '1'; el.textContent = 'Tap again'; } break;
-    case 'leaveview': if (unsub) unsub(); unsub = null; S = null; ref = null; local.on = false; net.on = false; ui.door = null; ui.game = null; ui.sheet = null; ui.pick = null; ui.reveals = []; ui.overShut = false; ui.zoom = null; clearTimeout(botTimer); try { history.replaceState(null, '', location.pathname); } catch (e) { /* ignore */ } render(); break;
+    case 'leaveview': if (unsub) unsub(); unsub = null; S = null; ref = null; local.on = false; net.on = false; ui.opening = false; ui.door = null; ui.game = null; ui.sheet = null; ui.pick = null; ui.reveals = []; ui.overShut = false; ui.zoom = null; clearTimeout(botTimer); try { history.replaceState(null, '', location.pathname); } catch (e) { /* ignore */ } render(); break;
     case 'join': send({ type: 'join', uid: me }, 0); break;
     case 'leaveseat': send({ type: 'leave' }, +id); break;
     case 'start': send({ type: 'start' }, mySeats()[0]); break;

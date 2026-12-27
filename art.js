@@ -97,6 +97,13 @@ function candle(i, on) {
 }
 /* the same, tiny */
 const taper = () => `<svg class="tpr" viewBox="-6 -20 12 21" aria-hidden="true"><path d="M-2.6,0 V-8.4 Q0,-9.4 2.6,-8.4 V0 Z" fill="${STOCK}"/><g transform="translate(0 -12.4)">${flame(.52)}</g></svg>`;
+/* who might take a seat: a computer coven, someone sharing this phone, or a friend, by a letter under your own seal */
+const GUEST = {
+  bot: () => [[-9.4, 9], [0, 14], [9.4, 19]].map(([x, h]) => `<g transform="translate(${x} 14)"><path d="M-3,0 V${-h} Q0,${-h - 1.2} 3,${-h} V0 Z" fill="${STOCK}" stroke="${INK}" stroke-width="1.1" stroke-linejoin="round"/><g transform="translate(0 ${-h - 4.4})">${flame(.6)}</g></g>`).join('') + ln('M-14.2,14.6 Q0,17.6 14.2,14.6', 2, GOLD),
+  here: () => [0, 180].map(a => `<g transform="rotate(${a})">${ln('M-16,7 A17.5,17.5 0 0 1 -9.4,-14.8', 1.7, GOLD)}<path d="M-5.6,-16.7 L-11.9,-16.9 L-9.1,-11.2 Z" fill="${GOLD}"/></g>`).join('') + `<g transform="rotate(9)"><rect x="-7.6" y="-13" width="15.2" height="26" rx="2.6" fill="${STOCK}" stroke="${INK}" stroke-width="1.4"/><rect x="-5.7" y="-10.2" width="11.4" height="18.4" rx=".8" fill="${INK}"/><g transform="translate(0 -1)" style="color:${LEAF}">${hexfoil(4.1, .8)}</g><circle cy="10.6" r="1" fill="${INK}"/></g>`,
+  friend: (c, f) => `<g transform="rotate(-6)"><path d="M-16,-10.4 H16 V11 H-16 Z" fill="${STOCK}" stroke="${INK}" stroke-width="1.4" stroke-linejoin="round"/>${ln('M-15.4,10.4 L-3.6,.6 M15.4,10.4 L3.6,.6 M-15.6,-10 L0,3.6 L15.6,-10', 1.1)}<g transform="translate(0 2) scale(.46)">${wax(c, f)}</g></g>`
+};
+const guest = (k, px, c, f) => `<svg class="gst" viewBox="-24 -24 48 48" width="${px}" height="${px}" aria-hidden="true"><circle r="22.8" fill="${INK}" stroke="${LEAF}" stroke-width="1.15"/>${GUEST[k](c, f)}</svg>`;
 
 /* ---------- the pieces: cream walls, the coven's colour on top ---------- */
 const cottage = c => `<g transform="translate(0 -3)"><path d="M-7.2,8 V-1 L0,-8.6 L7.2,-1 V8 Z" fill="${BONE}" stroke="${INK}" stroke-width="3.4" stroke-linejoin="round"/><path d="M-7.2,8 V-1 L0,-8.6 L7.2,-1 V8 Z" fill="${BONE}"/><path d="M-10,1.6 L0,-9.6 L10,1.6 L7.6,3 L0,-5.2 L-7.6,3 Z" fill="${c}" stroke="${INK}" stroke-width="1.3" stroke-linejoin="round"/><path d="M-2,8 V3.4 Q0,1.2 2,3.4 V8 Z" fill="${INK}"/></g>`;
@@ -237,14 +244,9 @@ const UI = {
   path: 'M-8,6 Q-5,1 -2,3 T2,-1 T8,-6',
   whole: 'M-8,-3 V-8 H-3 M3,-8 H8 V-3 M8,3 V8 H3 M-3,8 H-8 V3',
   zin: 'M-7,0 H7 M0,-7 V7', zout: 'M-7,0 H7',
-  solo: 'M-8,-8 H8 V8 H-8 Z M-3.6,-3.6 h.01 M3.6,3.6 h.01 M0,0 h.01 M3.6,-3.6 h.01 M-3.6,3.6 h.01',
-  online: 'M-9,0 A9,9 0 1 1 9,0 A9,9 0 1 1 -9,0 M-9,0 H9 M0,-9 C-4.6,-5 -4.6,5 0,9 C4.6,5 4.6,-5 0,-9',
-  phones: 'M-9.4,-9 H-2.6 Q-1.8,-9 -1.8,-8.2 V4.4 Q-1.8,5.2 -2.6,5.2 H-9.4 Q-10.2,5.2 -10.2,4.4 V-8.2 Q-10.2,-9 -9.4,-9 Z M2.6,-5.2 H9.4 Q10.2,-5.2 10.2,-4.4 V8.2 Q10.2,9 9.4,9 H2.6 Q1.8,9 1.8,8.2 V-4.4 Q1.8,-5.2 2.6,-5.2 Z M-6.8,2.4 H-5.2 M5.2,6.2 H6.8',
-  door: 'M-6.6,9.4 V-2.6 C-6.6,-6.6 -3.6,-9.4 0,-9.4 C3.6,-9.4 6.6,-6.6 6.6,-2.6 V9.4 Z M-9.4,9.4 H9.4 M3.2,1.6 h.01 M-6.6,-2.6 H6.6',
-  plus: 'M-6,0 H6 M0,-6 V6',
-  local: 'M-5.4,-9.4 H5.4 Q6.6,-9.4 6.6,-8 V8 Q6.6,9.4 5.4,9.4 H-5.4 Q-6.6,9.4 -6.6,8 V-8 Q-6.6,-9.4 -5.4,-9.4 Z M-1.6,6.4 H1.6'
+  plus: 'M-6,0 H6 M0,-6 V6'
 };
-const ui = (k, px, w) => `<svg class="ui" viewBox="-12 -12 24 24" width="${px || 24}" height="${px || 24}" aria-hidden="true"><path d="${UI[k]}" fill="none" stroke="currentColor" stroke-width="${w || (k === 'solo' ? 1.7 : 1.4)}" stroke-linejoin="round" stroke-linecap="round"/></svg>`;
+const ui = (k, px, w) => `<svg class="ui" viewBox="-12 -12 24 24" width="${px || 24}" height="${px || 24}" aria-hidden="true"><path d="${UI[k]}" fill="none" stroke="currentColor" stroke-width="${w || 1.4}" stroke-linejoin="round" stroke-linecap="round"/></svg>`;
 
-return { INK, BONE, STOCK, GOLD, LEAF, RUBRIC, FIRE, EMB, EMB2, MUTE, LAND, PARENT, SUIT, TILES, RUNES, rad, polar, seq, n1, n2, hexPts, at, defs, cut, token, harbour, harbourText, sign, flame, hexfoil, wax, seal, cottage, tower, wardSvg, candle, taper, witch, warlock, peddler, road, icon, letter, pic, PIC, ground, ui };
+return { INK, BONE, STOCK, GOLD, LEAF, RUBRIC, FIRE, EMB, EMB2, MUTE, LAND, PARENT, SUIT, TILES, RUNES, rad, polar, seq, n1, n2, hexPts, at, defs, cut, token, harbour, harbourText, sign, flame, hexfoil, wax, seal, cottage, tower, wardSvg, candle, taper, guest, witch, warlock, peddler, road, icon, letter, pic, PIC, ground, ui };
 })();
