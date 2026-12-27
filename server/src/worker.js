@@ -38,8 +38,8 @@ export default {
         const m = await body(req), name = m && cleanName(m.name); if (!name) return give({ m: 'Type a name first' }, 400);
         const key = await newKey();
         for (let i = 0; i < 12; i++) {
-          const code = newName(), s = slugOf(code), r = await ask(s, '/open', { code, slug: s, n: name, c: m.c, h: key.h });
-          if (!r.taken) return give({ code: r.code, id: r.id, uid: r.uid, k: key.k });
+          const code = newName(), s = slugOf(code), r = await ask(s, '/open', { code, slug: s, n: name, c: m.c, bots: Array.isArray(m.bots) ? m.bots.slice(0, 3) : [], h: key.h });
+          if (!r.taken) return give({ code: r.code, id: r.id, uid: r.uid, k: key.k, v: r.v });
         }
         return give({ m: 'No table was free. Try again' }, 503);
       }
