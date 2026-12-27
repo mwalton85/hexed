@@ -323,7 +323,7 @@ svg{display:block}
 #app[data-mode=gather] #front .links{margin-top:4px}
 /* choosing who sits where: the pop-up sits beside the table, and only the seat it's for and what's written in the middle stay lit */
 .tapers{display:flex;justify-content:center;gap:1px;margin:1px 0 0}.tpr{height:clamp(15px,calc(var(--ri)*.105),20px);width:auto}
-.omens{--fit:1.6}.tname.new,.omens b.new{animation:show .6s ease}
+.omens{--fit:1.6}.tname.new,.omens b.new,#front>.plate.new{animation:show .6s ease}
 .tname,#stage{transition:opacity .36s ease}.seated .seat{transition:opacity .36s ease,margin .6s var(--ease)}
 #seats .out{opacity:0;pointer-events:none;transition:opacity .36s ease}
 .arriving.seated .seat.new{animation:rise2 .6s var(--ease) .16s backwards}.arriving .tname.new{animation:show .7s ease .62s backwards}

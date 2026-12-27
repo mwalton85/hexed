@@ -4,7 +4,7 @@
 
 **Play it:** https://mwalton85.github.io/hexed/
 
-Play against the computer, with friends on their own phones, or pass one phone round. Against the computer, you choose which covens you face. Each can be an Apprentice, a Practitioner or a Priestess, from gentlest to fiercest. Once it's on your Home Screen, everything but friends' tables works with no signal.
+Every game starts at the same round table. Tap a seat to choose who sits there: a computer coven, someone sharing your phone, or a friend on their own. Each computer coven can be an Apprentice, a Practitioner or a Priestess, from gentlest to fiercest. Once it's on your Home Screen, everything but friends' tables works with no signal.
 
 ## Put it on your phone
 
@@ -16,7 +16,7 @@ Open Hexed from its new icon once while you're online. After that it plays anywh
 
 ## Play with friends
 
-Tap Begin, then **Friends, on their own phones**. That opens a table with a name, like Rowan 42. Send the invite and your friends take their seats. No one signs in: you each type a name, and your phone remembers your seat. The computer can fill any empty ones.
+Tap Begin, then **Invite friends**, or tap the seat you'd like a friend to have. Your table gets a name, like Rowan 42. Send the invite and your friends take their seats. No one signs in: you each type a name, and your phone remembers your seat. Computer covens can take the others.
 
 Got the app already? Open it, tap Join a friend's table and type the table's name.
 
