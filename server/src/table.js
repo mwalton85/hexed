@@ -52,7 +52,10 @@ export class Table extends DurableObject {
     this.t = undefined; this.vapid = null; this.busy = new WeakMap();
     ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair('ping', 'pong'));
   }
-  async load() { if (this.t === undefined) this.t = (await this.ctx.storage.get('table')) || null; return this.t; }
+  async load() {
+    if (this.t === undefined) { const t = (await this.ctx.storage.get('table')) || null; if (t && t.state.phase === 'play') E.returnTarot(t.state, rnd); this.t = t; }
+    return this.t;
+  }
 
   /* ---------- the door ---------- */
   async fetch(req) {

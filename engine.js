@@ -265,6 +265,19 @@ function drawProg(s, p, track, quiet) {
   P(s, p).prog.push(c); if (!quiet) log(s, '@' + p + ' draws a ' + track + ' card');
   if (P(s, p).prog.length > MAX_PROG) pend(s, group(s), { kind: 'progDiscard', p });
 }
+/* Tarot that have been played or given up go back under their own deck, so the decks don't run dry. Any card that is in no
+   deck, no hand and not on the table is one of those. Games begun before the cards came back are put right the same way */
+function returnTarot(s, rand) {
+  TRACKS.forEach(t => {
+    const d = s.decks[t]; if (!Array.isArray(d)) return;                 // the decks are face down here, so there is nothing to put back
+    const out = Object.assign({}, DECKS[t]), back = [];
+    d.forEach(c => { out[c]--; });
+    s.players.forEach(pl => { pl.prog.forEach(c => { if (out[c] !== undefined) out[c]--; }); for (const c in VP_CARDS) if (out[c] !== undefined) out[c] -= pl.vp[c] || 0; });
+    for (const c in out) for (let i = 0; i < out[c]; i++) back.push(c);
+    if (back.length) s.decks[t] = shuffle(back, rand || Math.random).concat(d);      // the next card is drawn from the end
+  });
+  return s;
+}
 function doRoll(s, red, yellow, rand) {
   const t = s.turn; t.rolled = true; s.gains = null;
   const ev = d6(rand), event = ev <= 3 ? 'ship' : ['trade', 'politics', 'science'][ev - 4];
@@ -364,7 +377,7 @@ function act(state, seat, a, rand) {
   }
   if (s.phase === 'lobby') err('Not started');
   if (s.phase === 'setup') return setupAct(s, seat, a, rand);
-  if (a.type === 'resolve') { resolve(s, seat, a, rand); advance(s, rand); after(s); return s; }
+  if (a.type === 'resolve') { resolve(s, seat, a, rand); advance(s, rand); after(s, rand); return s; }
   if (a.offer !== undefined && (!s.offer || s.offer.id !== a.offer)) err('That offer has gone');
   if (a.type === 'acceptOffer') { acceptOffer(s, seat); return s; }
   if (a.type === 'declineOffer') { declineOffer(s, seat); return s; }
@@ -380,10 +393,11 @@ function act(state, seat, a, rand) {
       if (!t.rolled) err('Roll first');
       main(s, seat, a, rand);
   }
-  advance(s, rand); after(s);
+  advance(s, rand); after(s, rand);
   return s;
 }
-function after(s) {
+function after(s, rand) {
+  returnTarot(s, rand);
   updateLongest(s);
   if (s.phase === 'play' && vp(s, s.turn.p) >= WIN) { s.phase = 'over'; s.winner = s.turn.p; log(s, '@' + s.turn.p + ' has raised the coven and wins!'); }
 }
@@ -827,7 +841,7 @@ function resolve(s, seat, a, rand) {
 
 const api = {
   RES, COM, ALL, T_RES, T_COM, TRACKS, TRACK_COM, COST, DECKS, CARD_TRACK, VP_CARDS, WIN, LIMIT, G,
-  newGame, act, vp, canSettle, hasC, pips: n => n ? 6 - Math.abs(7 - n) : 0, cnt, rate, handLimit, barbStrength, knightPower, roadLen, activePending,
+  newGame, act, returnTarot, vp, canSettle, hasC, pips: n => n ? 6 - Math.abs(7 - n) : 0, cnt, rate, handLimit, barbStrength, knightPower, roadLen, activePending,
   roadOptions, settleOptions, cityOptions, wallOptions, knightPlaceOptions, knightMoves, canKnightAct,
   relocateOptions, metroCities, improveCost, openRoads, playersAtHex, ownBuildingAtHex, countKnights, countWalls, countB, countRoads, occ
 };

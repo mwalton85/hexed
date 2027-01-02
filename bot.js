@@ -220,7 +220,7 @@ function resolveFor(s, e) {
     case 'progDiscard': { const rank = ['inventor', 'diplomat', 'spy', 'saboteur', 'tradeMonopoly', 'merchantFleet', 'commercialHarbor', 'crane', 'intrigue', 'deserter', 'wedding', 'bishop', 'warlord', 'engineer']; const c = pl.prog.slice().sort((a, b) => (rank.indexOf(a) < 0 ? 99 : rank.indexOf(a)) - (rank.indexOf(b) < 0 ? 99 : rank.indexOf(b)))[0]; return [R({ card: c })]; }
     case 'robber': { const hx = robberHex(s, p); return [R({ h: hx, victim: victimAt(s, p, hx) })]; }
     case 'aqueduct': { const k = needed(s, p); return [R({ res: RES.indexOf(k) >= 0 ? k : 'ore' })]; }
-    case 'defenderTie': return [R({ track: TRACKS.slice().sort(byDesc(t => pl.impr[t]))[0] })];
+    case 'defenderTie': return [R({ track: TRACKS.slice().sort(byDesc(t => (s.decks[t].length ? 10 : 0) + pl.impr[t]))[0] })];
     case 'pillage': return [R({ v: E.metroCities(s, p).sort((a, b) => vval(s, a) - vval(s, b))[0] })];
     case 'relocate': return [R({ v: E.relocateOptions(s, p, e.from).sort(byDesc(v => vval(s, v)))[0] })];
     case 'harbour': return [R({ com: COM.slice().sort(byDesc(k => h[k]))[0] })];
@@ -326,7 +326,7 @@ function yields(s, p) { const y = some(0); for (const v in s.buildings) if (s.bu
 function worth(y) { let n = 0; ALL.forEach(k => { if (y[k]) n += NEED[k] * (COM.indexOf(k) >= 0 ? T.comm : 1) * Math.pow(y[k], T.bend); }); return n * T.land; }
 /* the game as this seat knows it. Other hands are filled with a guess from what their land gives; other tarot are face down */
 function veil(s, p) {
-  const v = Object.assign({}, s, { log: [], deeds: [], ended: null, gains: null, decks: { trade: [], politics: [], science: [] } });
+  const v = Object.assign({}, s, { log: [], deeds: [], ended: null, gains: null, decks: { trade: { length: 0 }, politics: { length: 0 }, science: { length: 0 } } });
   v.players = s.players.map((pl, i) => {
     const q = Object.assign({}, pl, { was: undefined }); if (i === p) return q;
     const n = E.cnt(pl.hand), y = yields(s, i), sum = ALL.reduce((a, k) => a + y[k] + .3, 0); q.hand = some(0); q.prog = pl.prog.map(() => '?');
